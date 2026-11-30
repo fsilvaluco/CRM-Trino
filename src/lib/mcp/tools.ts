@@ -1,13 +1,19 @@
 import { z } from "zod";
 import type { McpContext } from "@/lib/mcp/auth";
-import { getProjectPermissions, getProjectPermissionsForMany, canViewModule } from "@/lib/project-roles";
+import {
+  getProjectPermissions,
+  getProjectPermissionsForMany,
+  canViewModule,
+  canEditModule,
+} from "@/lib/project-roles";
 import { markEntityViewed } from "@/lib/entity-views";
 import { logActivity } from "@/lib/activity-logs";
 
 // Herramientas que el servidor MCP le ofrece a Claude. La lista es corta A
-// PROPOSITO: por Claude solo se pueden ver las tareas propias, cambiarles el
-// estado y comentar. No hay herramientas para borrar, reasignar, tocar
-// finanzas ni configuracion -- aunque la persona si pueda hacerlo en la web.
+// PROPOSITO: por Claude solo se pueden ver las tareas propias, crear tareas
+// (siempre a nombre de quien las crea), cambiarles el estado y comentar. No
+// hay herramientas para borrar, reasignar, tocar finanzas ni configuracion
+// -- aunque la persona si pueda hacerlo en la web.
 
 const TASK_STATUSES = ["sin_empezar", "en_curso", "revisar", "listo", "descartado"] as const;
 const OPEN_STATUSES = ["sin_empezar", "en_curso", "revisar"];
@@ -21,6 +27,7 @@ const STATUS_LABELS: Record<string, string> = {
   descartado: "Descartado",
 };
 const PRIORITY_LABELS: Record<string, string> = { low: "Baja", medium: "Media", high: "Alta" };
+const PRIORITY_VALUES = { baja: "low", media: "medium", alta: "high" } as const;
 
 export class ToolError extends Error {}
 
@@ -42,6 +49,18 @@ const actualizarEstadoInput = z.object({
 const comentarTareaInput = z.object({
   tarea_id: taskIdSchema,
   comentario: z.string().trim().min(1).max(4000).describe("Texto del comentario, por ejemplo el avance realizado"),
+});
+const crearTareaInput = z.object({
+  titulo: z.string().trim().min(1).max(300).describe("Titulo de la tarea"),
+  proyecto: z
+    .string()
+    .trim()
+    .min(1)
+    .optional()
+    .describe("Nombre del proyecto o artista donde va la tarea. Se puede omitir solo si la persona tiene un unico proyecto."),
+  descripcion: z.string().trim().max(5000).optional().describe("Detalle de la tarea"),
+  prioridad: z.enum(["baja", "media", "alta"]).default("media").describe("Prioridad (por defecto media)"),
+  vence: z.iso.date().optional().describe("Fecha de vencimiento en formato AAAA-MM-DD"),
 });
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -252,6 +271,94 @@ async function comentarTarea(ctx: McpContext, input: z.infer<typeof comentarTare
   return { comentario_id: comment.id, tarea: task.title, autor: author, fecha: comment.created_at, url: taskUrl(ctx, task.id) };
 }
 
+/**
+ * Resuelve el proyecto de una tarea nueva entre los proyectos donde la
+ * persona puede crear tareas (misma regla que POST /api/tasks: proyecto
+ * accesible + `puede_editar` en Tareas). La tarea siempre lleva proyecto:
+ * sin el no se le puede asignar responsable.
+ */
+async function resolveProjectForNewTask(ctx: McpContext, name: string | undefined): Promise<Row> {
+  if (ctx.allowedProjectIds.length === 0) {
+    throw new ToolError("No tienes proyectos asignados en Artist Pro.");
+  }
+  const { data, error } = await ctx.supabase
+    .from("projects")
+    .select("id, name")
+    .in("id", ctx.allowedProjectIds)
+    .order("name");
+  if (error) throw new ToolError(`No se pudieron leer los proyectos: ${error.message}`);
+
+  const projects: Row[] = data ?? [];
+  const perms = await getProjectPermissionsForMany(ctx.supabase, ctx.user.id, projects.map((p) => p.id));
+  const editable = projects.filter((p) => canEditModule(perms.get(p.id) ?? null, "tareas"));
+  if (editable.length === 0) {
+    throw new ToolError("Tu rol no puede crear tareas en ninguno de tus proyectos.");
+  }
+  const options = `Proyectos disponibles: ${editable.map((p) => p.name).join(", ")}.`;
+
+  if (!name) {
+    if (editable.length === 1) return editable[0];
+    throw new ToolError(`Indica en que proyecto va la tarea. ${options}`);
+  }
+  const needle = name.toLowerCase();
+  const exact = editable.filter((p) => String(p.name).toLowerCase() === needle);
+  const matches = exact.length > 0 ? exact : editable.filter((p) => String(p.name).toLowerCase().includes(needle));
+  if (matches.length === 1) return matches[0];
+  throw new ToolError(
+    matches.length === 0
+      ? `No hay un proyecto llamado "${name}" donde puedas crear tareas. ${options}`
+      : `"${name}" coincide con varios proyectos (${matches.map((p) => p.name).join(", ")}). Indica cual.`
+  );
+}
+
+async function crearTarea(ctx: McpContext, input: z.infer<typeof crearTareaInput>) {
+  const project = await resolveProjectForNewTask(ctx, input.proyecto);
+
+  const { data: created, error } = await ctx.supabase
+    .from("tasks")
+    .insert({
+      title: input.titulo,
+      description: input.descripcion || null,
+      status: "sin_empezar",
+      priority: PRIORITY_VALUES[input.prioridad],
+      due_date: input.vence ? new Date(`${input.vence}T00:00:00Z`).toISOString() : null,
+      project_id: project.id,
+      completed_at: null,
+      organization_id: ctx.orgId,
+      created_by: ctx.user.id,
+    })
+    .select("id, title")
+    .single();
+  if (error) throw new ToolError(`No se pudo crear la tarea: ${error.message}`);
+
+  await logActivity({
+    supabase: ctx.supabase,
+    userId: ctx.user.id,
+    userEmail: ctx.user.email,
+    action: "create",
+    entityType: "task",
+    entityId: created.id,
+    entityName: created.title,
+    projectId: project.id,
+  });
+
+  // La tarea queda a nombre de quien la crea: por Claude no se asigna a
+  // otras personas (reasignar se hace en la web).
+  const { error: assignError } = await ctx.supabase
+    .from("task_assignees")
+    .insert({ task_id: created.id, user_id: ctx.user.id, assigned_by: ctx.user.id });
+  if (assignError) {
+    throw new ToolError(
+      `La tarea se creo, pero no se pudo dejar a tu nombre (${assignError.message}). Revisala en ${taskUrl(ctx, created.id)}`
+    );
+  }
+
+  const { data: task } = await ctx.supabase.from("tasks").select(TASK_SELECT).eq("id", created.id).maybeSingle();
+  return task
+    ? summarizeTask(ctx, task, 300)
+    : { id: created.id, titulo: created.title, proyecto: project.name, url: taskUrl(ctx, created.id) };
+}
+
 interface ToolDefinition<S extends z.ZodType> {
   name: string;
   title: string;
@@ -282,6 +389,15 @@ export const MCP_TOOLS = [
     input: verTareaInput,
     readOnly: true,
     run: verTarea,
+  }),
+  defineTool({
+    name: "crear_tarea",
+    title: "Crear tarea",
+    description:
+      "Crea una tarea nueva en un proyecto de Artist Pro. Queda en estado sin empezar y asignada a la persona conectada; no se puede asignar a otras personas desde aca.",
+    input: crearTareaInput,
+    readOnly: false,
+    run: crearTarea,
   }),
   defineTool({
     name: "actualizar_estado",

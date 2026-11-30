@@ -147,6 +147,7 @@ consultas corren con el token de esa persona, asi que aplican RLS y la matriz de
 en la web.
 
 - **Herramientas** (lista corta a proposito, `src/lib/mcp/tools.ts`): `mis_tareas`, `ver_tarea`,
+  `crear_tarea` (siempre asignada a quien la crea, en un proyecto donde pueda editar Tareas),
   `actualizar_estado` (solo tareas donde la persona es responsable), `comentar_tarea`. No hay
   herramientas para borrar, reasignar, finanzas ni configuracion.
 - **Codigo**: `src/app/api/mcp/route.ts` (endpoint), `src/lib/mcp/` (auth, protocolo, herramientas),
