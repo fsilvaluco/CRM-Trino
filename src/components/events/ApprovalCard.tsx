@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -60,24 +60,37 @@ export function ApprovalCard({
 }: {
   showId: string;
   data: ApprovalData;
-  onReload: () => void;
+  onReload: () => Promise<void> | void;
 }) {
-  const [saving, setSaving] = useState<string | null>(null);
+  // Selección optimista: el check cambia apenas se hace click y se guarda
+  // por detrás. Antes el check esperaba al PUT y a la recarga completa del
+  // estado (varios segundos), se veía como si no hubiera pasado nada y la
+  // gente volvía a hacer click, deshaciendo su propio cambio.
+  const [optimisticIds, setOptimisticIds] = useState<string[] | null>(null);
+  const saveQueue = useRef<Promise<void>>(Promise.resolve());
+  const pendingSaves = useRef(0);
   const [sending, setSending] = useState<string | null>(null);
 
   const signedIds = new Set(data.signatures.map((s) => s.userId));
-  const requiredIds = new Set(data.requiredSigners.map((r) => r.userId));
-  const signedRequired = data.requiredSigners.filter((r) => signedIds.has(r.userId));
-  const pending = data.requiredSigners.filter((r) => !signedIds.has(r.userId));
+  const requiredSigners = optimisticIds
+    ? data.eligibleSigners.filter((e) => optimisticIds.includes(e.userId))
+    : data.requiredSigners;
+  const requiredIds = new Set(requiredSigners.map((r) => r.userId));
+  const signedRequired = requiredSigners.filter((r) => signedIds.has(r.userId));
+  const pending = requiredSigners.filter((r) => !signedIds.has(r.userId));
+  const allSigned = optimisticIds ? requiredSigners.length > 0 && pending.length === 0 : data.allSigned;
   const canPickSigners = data.canManageSigners && data.eligibleSigners.length > 0;
 
-  async function toggleSigner(userId: string, checked: boolean) {
+  function toggleSigner(userId: string, checked: boolean) {
     // Lista vacía en la base = "firman todos los que califican", así que el
-    // punto de partida visible cuando nadie eligió es todos marcados.
-    const current = data.requiredSignerIds.length > 0
-      ? data.requiredSignerIds
-      : data.eligibleSigners.map((e) => e.userId);
-    const next = checked ? [...current, userId] : current.filter((uid) => uid !== userId);
+    // punto de partida visible cuando nadie eligió es todos marcados. Se
+    // parte de lo que se ve en pantalla (incluidos los clicks que todavía
+    // se están guardando) y solo con ids que siguen calificando -- uno que
+    // perdió el permiso haría que el servidor rechace la lista entera.
+    const current = requiredSigners.map((r) => r.userId);
+    const next = checked
+      ? Array.from(new Set([...current, userId]))
+      : current.filter((uid) => uid !== userId);
 
     if (next.length === 0) {
       toast.error("Tiene que quedar al menos un firmante");
@@ -88,24 +101,35 @@ export function ApprovalCard({
       return;
     }
 
-    setSaving(userId);
-    try {
-      const res = await fetch(`/api/eventos/${showId}/signatures`, {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ requiredSignerIds: next }),
-      });
-      const body = await res.json();
-      if (!res.ok) {
-        toast.error(body.error ?? "No se pudo guardar");
-        return;
+    setOptimisticIds(next);
+    pendingSaves.current += 1;
+    // En fila, uno a la vez: cada PUT manda la lista completa, así que si
+    // llegaran desordenados podría quedar guardada una selección vieja.
+    saveQueue.current = saveQueue.current.then(async () => {
+      try {
+        const res = await fetch(`/api/eventos/${showId}/signatures`, {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ requiredSignerIds: next }),
+        });
+        if (!res.ok) {
+          const body = await res.json().catch(() => ({}));
+          toast.error(body.error ?? "No se pudo guardar");
+        }
+      } catch {
+        toast.error("No se pudo guardar");
       }
-      onReload();
-    } catch {
-      toast.error("No se pudo guardar");
-    } finally {
-      setSaving(null);
-    }
+      pendingSaves.current -= 1;
+      // Recién con el último click guardado se vuelve a leer del servidor
+      // y se suelta la selección optimista -- si algo falló, ahí se ve.
+      if (pendingSaves.current === 0) {
+        try {
+          await onReload();
+        } finally {
+          if (pendingSaves.current === 0) setOptimisticIds(null);
+        }
+      }
+    });
   }
 
   async function notify(userId?: string) {
@@ -141,9 +165,9 @@ export function ApprovalCard({
           Aprobación
           <Badge
             variant="secondary"
-            className={`text-xs ${data.allSigned ? "bg-green-100 text-green-700" : "bg-amber-100 text-amber-700"}`}
+            className={`text-xs ${allSigned ? "bg-green-100 text-green-700" : "bg-amber-100 text-amber-700"}`}
           >
-            {data.allSigned ? "Aprobado por todos" : `${signedRequired.length}/${data.requiredSigners.length} firmaron`}
+            {allSigned ? "Aprobado por todos" : `${signedRequired.length}/${requiredSigners.length} firmaron`}
           </Badge>
         </CardTitle>
         {data.canManageSigners && data.costSheetClosed && pending.length > 0 && (
@@ -182,24 +206,26 @@ export function ApprovalCard({
             <div key={person.userId} className="flex items-center justify-between gap-2 text-xs">
               <div className={`flex items-center gap-1.5 min-w-0 ${isRequired ? "" : "opacity-50"}`}>
                 {canPickSigners ? (
-                  saving === person.userId ? (
-                    <Loader2 className="h-3.5 w-3.5 animate-spin shrink-0" />
-                  ) : (
-                    <Checkbox
-                      className="cursor-pointer shrink-0"
-                      checked={isRequired}
-                      disabled={saving !== null}
-                      onCheckedChange={(v) => toggleSigner(person.userId, v === true)}
-                      aria-label={`${label} tiene que firmar`}
-                    />
-                  )
+                  <Checkbox
+                    className="cursor-pointer shrink-0"
+                    checked={isRequired}
+                    onCheckedChange={(v) => toggleSigner(person.userId, v === true)}
+                    aria-label={`${label} tiene que firmar`}
+                  />
                 ) : signature ? (
                   <CheckCircle2 className="h-3.5 w-3.5 text-green-600 shrink-0" />
                 ) : (
                   <Circle className="h-3.5 w-3.5 text-muted-foreground shrink-0" />
                 )}
                 {canPickSigners && signature && <CheckCircle2 className="h-3.5 w-3.5 text-green-600 shrink-0" />}
-                <span className="truncate">{label}</span>
+                <span className="truncate">
+                  {label}
+                  {/* El correo distingue dos cuentas con el mismo nombre al
+                      elegir firmantes. */}
+                  {canPickSigners && person.email && person.email !== label && (
+                    <span className="text-muted-foreground"> · {person.email}</span>
+                  )}
+                </span>
               </div>
 
               {signature ? (

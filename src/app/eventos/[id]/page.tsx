@@ -128,7 +128,7 @@ export default function EventDetailPage() {
   // que firmar (migración 101) se puede hacer antes de cerrar, y de hecho
   // es lo natural -- se deja listo y después se cierra.
   const loadSignatures = useCallback(() => {
-    fetch(`/api/eventos/${id}/signatures`)
+    return fetch(`/api/eventos/${id}/signatures`)
       .then((r) => (r.ok ? r.json() : null))
       .then((sig: SignatureData | null) => setSignatureData(sig))
       .catch(() => setSignatureData(null));
