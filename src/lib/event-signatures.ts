@@ -65,10 +65,33 @@ export async function getEligibleSigners(
 ): Promise<SignerProfile[]> {
   const { data: members } = await supabase
     .from("project_members")
-    .select("user_id")
+    .select("user_id, organization_id")
     .eq("project_id", projectId);
 
-  const allMemberIds: string[] = (members ?? []).map((m: { user_id: string }) => m.user_id);
+  const projectMembers = (members ?? []) as { user_id: string; organization_id: string | null }[];
+  if (projectMembers.length === 0) return [];
+
+  // Solo cuentas que siguen activas en la organización. Una fila de
+  // project_members puede sobrevivir a que saquen a la persona de la
+  // organización: esa cuenta ya no puede entrar a la app (requireAuth la
+  // corta con "Sin organización asignada"), así que nunca podría firmar, y
+  // además su perfil no es legible por RLS -- aparecía como "Usuario" en la
+  // lista de firmantes (30 nov 2026). Si la consulta falla no se filtra a
+  // nadie: mejor un firmante de más que un cierre sin firmantes.
+  const orgIds = Array.from(new Set(projectMembers.map((m) => m.organization_id).filter(Boolean)));
+  const { data: orgRows, error: orgErr } = await supabase
+    .from("organization_members")
+    .select("user_id, organization_id, status")
+    .in("organization_id", orgIds)
+    .in("user_id", projectMembers.map((m) => m.user_id));
+  const activeInOrg = new Set(
+    ((orgRows ?? []) as { user_id: string; organization_id: string; status: string | null }[])
+      .filter((r) => r.status !== "pending")
+      .map((r) => `${r.organization_id}:${r.user_id}`)
+  );
+  const allMemberIds: string[] = projectMembers
+    .filter((m) => orgErr || !m.organization_id || activeInOrg.has(`${m.organization_id}:${m.user_id}`))
+    .map((m) => m.user_id);
   if (allMemberIds.length === 0) return [];
 
   const signerFlags = await Promise.all(
