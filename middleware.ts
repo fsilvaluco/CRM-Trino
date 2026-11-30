@@ -1,7 +1,8 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextRequest, NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase-admin";
-import { checkRateLimit } from "@/lib/rate-limit";
+import { checkRateLimit, type RateLimitResult } from "@/lib/rate-limit";
+import { getBearerToken, hasAuthCredentials } from "@/lib/rate-limit-identity";
 import { getClientIp as clientIp } from "@/lib/client-ip";
 
 // Rutas publicas/anonimas -- el vector de abuso mas directo (spam de leads,
@@ -65,6 +66,18 @@ async function resolveShortSlugPrefix(slug: string): Promise<"/q" | "/s" | null>
   return null;
 }
 
+function tooManyRequests(result: RateLimitResult): NextResponse {
+  return NextResponse.json(
+    { success: false, error: "Demasiadas solicitudes. Intenta de nuevo en un momento." },
+    {
+      status: 429,
+      headers: {
+        "Retry-After": Math.max(0, Math.ceil((result.reset - Date.now()) / 1000)).toString(),
+      },
+    }
+  );
+}
+
 export async function middleware(request: NextRequest) {
   const host = (request.headers.get("host") ?? "").toLowerCase().split(":")[0];
   if (SHORT_LINK_DOMAINS.includes(host)) {
@@ -83,22 +96,22 @@ export async function middleware(request: NextRequest) {
     return NextResponse.rewrite(url);
   }
 
+  // Limite de solicitudes para /api/* (ver src/lib/rate-limit.ts). Lo que se
+  // puede decidir solo con la IP se resuelve aca, antes de tocar Supabase;
+  // las solicitudes que traen credenciales se terminan de contar mas abajo,
+  // por usuario, una vez verificada la sesion.
   const pathnameForRateLimit = request.nextUrl.pathname;
+  const ip = clientIp(request);
+  let countByUser = false;
   if (pathnameForRateLimit.startsWith("/api")) {
     const isStrict = isStrictRateLimited(pathnameForRateLimit, request.method);
-    const ip = clientIp(request);
-    const result = await checkRateLimit(`${ip}:${isStrict ? "strict" : "default"}`, isStrict);
-    if (!result.success) {
-      return NextResponse.json(
-        { success: false, error: "Demasiadas solicitudes. Intenta de nuevo en un momento." },
-        {
-          status: 429,
-          headers: {
-            "Retry-After": Math.max(0, Math.ceil((result.reset - Date.now()) / 1000)).toString(),
-          },
-        }
-      );
-    }
+    countByUser = !isStrict && hasAuthCredentials(request);
+    const result = isStrict
+      ? await checkRateLimit(`${ip}:strict`, "strict")
+      : countByUser
+        ? await checkRateLimit(ip, "ipCeiling")
+        : await checkRateLimit(`${ip}:default`, "anonymous");
+    if (!result.success) return tooManyRequests(result);
   }
 
   const response = NextResponse.next({ request });
@@ -124,6 +137,30 @@ export async function middleware(request: NextRequest) {
 
   // Refresca el token si está por vencer (no hace redirect)
   await supabase.auth.getSession();
+
+  if (countByUser) {
+    // getClaims verifica la firma del token (no solo lo decodifica), asi que
+    // nadie puede inventarse un usuario para estrenar cupo. Con sesion valida
+    // se cuenta por usuario; si no, cae al limite anonimo por IP.
+    let userId: string | undefined;
+    try {
+      const { data: claimsData } = await supabase.auth.getClaims(getBearerToken(request) ?? undefined);
+      userId = claimsData?.claims?.sub;
+    } catch {
+      // Credencial que ni siquiera es un token valido (ej. el secreto de un
+      // cron en Authorization): se trata como anonima.
+    }
+    const result = userId
+      ? await checkRateLimit(userId, "user")
+      : await checkRateLimit(`${ip}:default`, "anonymous");
+    if (!result.success) {
+      // Se conservan las cookies que haya renovado getSession(): si se
+      // perdieran, el navegador quedaria con un refresh token ya usado.
+      const limited = tooManyRequests(result);
+      response.cookies.getAll().forEach((cookie) => limited.cookies.set(cookie));
+      return limited;
+    }
+  }
 
   const pathname = request.nextUrl.pathname;
   const isApiRoute = pathname.startsWith("/api");
