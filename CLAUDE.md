@@ -146,8 +146,9 @@ como conector personalizado y entra con SU cuenta de Artist Pro (OAuth 2.1 de Su
 consultas corren con el token de esa persona, asi que aplican RLS y la matriz de permisos igual que
 en la web.
 
-- **Herramientas** (lista corta a proposito, `src/lib/mcp/tools.ts`): `mis_tareas`, `ver_tarea`,
-  `crear_tarea` (siempre asignada a quien la crea, en un proyecto donde pueda editar Tareas),
+- **Herramientas** (lista corta a proposito, `src/lib/mcp/tools.ts` y `create-task.ts`): `mis_tareas`, `ver_tarea`,
+  `crear_tarea` (en un proyecto donde la persona pueda editar Tareas; se asigna a quien la crea o a
+  integrantes del proyecto, y los responsables no se cambian despues desde el MCP),
   `actualizar_estado` (solo tareas donde la persona es responsable), `comentar_tarea`. No hay
   herramientas para borrar, reasignar, finanzas ni configuracion.
 - **Codigo**: `src/app/api/mcp/route.ts` (endpoint), `src/lib/mcp/` (auth, protocolo, herramientas),

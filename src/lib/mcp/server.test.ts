@@ -64,6 +64,8 @@ test("crear_tarea valida titulo, prioridad y fecha antes de tocar la base", asyn
     { titulo: "Llamar al local", prioridad: "urgente" },
     { titulo: "Llamar al local", vence: "mañana" },
     { titulo: "Llamar al local", vence: "2026-13-40" },
+    { titulo: "Llamar al local", responsables: "Diego" },
+    { titulo: "Llamar al local", responsables: [""] },
   ]) {
     const res = await handleMcpMessage(
       { jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "crear_tarea", arguments: args } },

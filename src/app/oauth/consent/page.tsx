@@ -15,7 +15,7 @@ export const metadata: Metadata = { title: "Autorizar acceso — Artist Pro" };
 
 const PERMISSIONS = [
   { icon: ListChecks, label: "Ver las tareas que tienes asignadas y su detalle" },
-  { icon: ListPlus, label: "Crear tareas a tu nombre" },
+  { icon: ListPlus, label: "Crear tareas y asignarlas a personas del proyecto" },
   { icon: RefreshCw, label: "Cambiar el estado de tus tareas" },
   { icon: MessageSquareText, label: "Dejar comentarios en tareas a tu nombre" },
 ];

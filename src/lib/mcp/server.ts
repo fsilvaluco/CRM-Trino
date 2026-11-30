@@ -10,10 +10,10 @@ const SUPPORTED_PROTOCOL_VERSIONS = ["2025-11-25", "2025-06-18", "2025-03-26", "
 
 const SERVER_INSTRUCTIONS =
   "Servidor de Artist Pro para el equipo. Permite ver las tareas asignadas a la persona conectada, " +
-  "crear tareas nuevas a su nombre, cambiarles el estado y dejar comentarios. Usa mis_tareas para saber " +
+  "crear tareas nuevas (para ella o para otros integrantes del proyecto), cambiarles el estado y dejar comentarios. Usa mis_tareas para saber " +
   "que tiene pendiente; los IDs que devuelve sirven para ver_tarea, actualizar_estado y comentar_tarea. " +
   "Antes de crear una tarea, cambiar un estado o comentar, confirma con la persona los datos si hay " +
-  "ambiguedad (por ejemplo, en que proyecto va la tarea). Responde en espanol.";
+  "ambiguedad (por ejemplo, en que proyecto va la tarea o a quien se asigna). Responde en espanol.";
 
 interface JsonRpcRequest {
   jsonrpc?: string;
