@@ -22,26 +22,46 @@ if (!redis && process.env.NODE_ENV === "production") {
   );
 }
 
-// Endpoints publicos/anonimos (webhook de leads, login, reset-password):
-// limite estricto por IP, son el vector de abuso mas directo.
-const strictLimiter = redis
-  ? new Ratelimit({
-      redis,
-      limiter: Ratelimit.slidingWindow(10, "60 s"),
-      analytics: true,
-      prefix: "ratelimit:strict",
-    })
-  : null;
+// Cuatro limites, todos en ventanas deslizantes de 60 s:
+//
+// - strict:    endpoints publicos/anonimos (webhook de leads, login,
+//              reset-password). Por IP; son el vector de abuso mas directo.
+// - anonymous: el resto de /api/* cuando NO hay sesion verificada. Por IP.
+// - user:      el resto de /api/* con sesion verificada. Por USUARIO, no por
+//              IP: un equipo que comparte la IP de una oficina no se reparte
+//              un unico cupo, y una pantalla que hace varias llamadas al
+//              abrirse (Tareas, Dashboard) no deja sin cupo a las demas.
+// - ipCeiling: techo por IP para solicitudes que dicen venir con sesion,
+//              antes de verificarla. Evita que alguien use credenciales
+//              falsas o muchas cuentas desde una misma IP para saltarse
+//              los limites de arriba.
+const LIMITS = {
+  strict: 10,
+  anonymous: 60,
+  user: 300,
+  ipCeiling: 1200,
+} as const;
 
-// Red de seguridad general para el resto de /api/*.
-const defaultLimiter = redis
-  ? new Ratelimit({
-      redis,
-      limiter: Ratelimit.slidingWindow(60, "60 s"),
-      analytics: true,
-      prefix: "ratelimit:default",
-    })
-  : null;
+export type RateLimitTier = keyof typeof LIMITS;
+
+function buildLimiter(tier: RateLimitTier): Ratelimit | null {
+  if (!redis) return null;
+  return new Ratelimit({
+    redis,
+    limiter: Ratelimit.slidingWindow(LIMITS[tier], "60 s"),
+    analytics: true,
+    // "default" se conserva como prefijo del limite anonimo para no
+    // reiniciar los contadores que ya existen en Redis.
+    prefix: `ratelimit:${tier === "anonymous" ? "default" : tier}`,
+  });
+}
+
+const limiters: Record<RateLimitTier, Ratelimit | null> = {
+  strict: buildLimiter("strict"),
+  anonymous: buildLimiter("anonymous"),
+  user: buildLimiter("user"),
+  ipCeiling: buildLimiter("ipCeiling"),
+};
 
 export type RateLimitResult = {
   success: boolean;
@@ -52,8 +72,8 @@ export type RateLimitResult = {
 
 const ALLOW_ALL: RateLimitResult = { success: true, limit: 0, remaining: 0, reset: 0 };
 
-export async function checkRateLimit(identifier: string, strict: boolean): Promise<RateLimitResult> {
-  const limiter = strict ? strictLimiter : defaultLimiter;
+export async function checkRateLimit(identifier: string, tier: RateLimitTier): Promise<RateLimitResult> {
+  const limiter = limiters[tier];
   if (!limiter) return ALLOW_ALL;
   return limiter.limit(identifier);
 }
