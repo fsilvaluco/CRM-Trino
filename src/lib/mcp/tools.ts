@@ -3,26 +3,20 @@ import type { McpContext } from "@/lib/mcp/auth";
 import { getProjectPermissions, getProjectPermissionsForMany, canViewModule } from "@/lib/project-roles";
 import { markEntityViewed } from "@/lib/entity-views";
 import { logActivity } from "@/lib/activity-logs";
+import { crearTarea, crearTareaInput } from "@/lib/mcp/create-task";
+import { OPEN_STATUSES, TASK_SELECT, ToolError, summarizeTask, taskUrl, type Row } from "@/lib/mcp/task-shared";
+
+export { ToolError };
 
 // Herramientas que el servidor MCP le ofrece a Claude. La lista es corta A
-// PROPOSITO: por Claude solo se pueden ver las tareas propias, cambiarles el
-// estado y comentar. No hay herramientas para borrar, reasignar, tocar
-// finanzas ni configuracion -- aunque la persona si pueda hacerlo en la web.
+// PROPOSITO: por Claude solo se pueden ver las tareas propias, crear tareas
+// (eligiendo responsables al crearlas), cambiarles el estado y comentar. No
+// hay herramientas para borrar, cambiar responsables despues (reasignar),
+// tocar finanzas ni configuracion -- aunque la persona si pueda hacerlo en
+// la web.
 
 const TASK_STATUSES = ["sin_empezar", "en_curso", "revisar", "listo", "descartado"] as const;
-const OPEN_STATUSES = ["sin_empezar", "en_curso", "revisar"];
 const DONE_STATUSES = ["listo", "descartado"];
-
-const STATUS_LABELS: Record<string, string> = {
-  sin_empezar: "Sin empezar",
-  en_curso: "En curso",
-  revisar: "Revisar",
-  listo: "Listo",
-  descartado: "Descartado",
-};
-const PRIORITY_LABELS: Record<string, string> = { low: "Baja", medium: "Media", high: "Alta" };
-
-export class ToolError extends Error {}
 
 const taskIdSchema = z.uuid().describe("ID de la tarea (campo `id` que devuelve mis_tareas)");
 
@@ -43,55 +37,6 @@ const comentarTareaInput = z.object({
   tarea_id: taskIdSchema,
   comentario: z.string().trim().min(1).max(4000).describe("Texto del comentario, por ejemplo el avance realizado"),
 });
-
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-type Row = any;
-
-function taskUrl(ctx: McpContext, taskId: string): string {
-  const base = process.env.NEXT_PUBLIC_SITE_URL || ctx.origin;
-  return `${base.replace(/\/+$/, "")}/tasks?taskId=${taskId}`;
-}
-
-function assigneeNames(row: Row): string[] {
-  return (row.task_assignees ?? [])
-    .map((a: Row) => a.profiles?.full_name || a.profiles?.email)
-    .filter(Boolean);
-}
-
-function summarizeTask(ctx: McpContext, row: Row, descriptionLimit: number | null) {
-  const open = OPEN_STATUSES.includes(row.status);
-  const description: string | null = row.description ?? null;
-  return {
-    id: row.id,
-    titulo: row.title,
-    estado: row.status,
-    estado_etiqueta: STATUS_LABELS[row.status] ?? row.status,
-    prioridad: PRIORITY_LABELS[row.priority] ?? row.priority,
-    vence: row.due_date ?? null,
-    atrasada: Boolean(open && row.due_date && new Date(row.due_date).getTime() < Date.now()),
-    proyecto: row.artist_project?.name ?? row.projects?.name ?? null,
-    subproyecto: row.subprojects?.name ?? null,
-    descripcion:
-      description && descriptionLimit !== null && description.length > descriptionLimit
-        ? `${description.slice(0, descriptionLimit)}…`
-        : description,
-    responsables: assigneeNames(row),
-    link_referencia: row.reference_url ?? null,
-    url: taskUrl(ctx, row.id),
-  };
-}
-
-const TASK_SELECT = `
-  id, title, description, status, priority, due_date, completed_at, project_id,
-  artist_project_id, reference_url, updated_at,
-  projects!tasks_project_id_fkey ( name ),
-  artist_project:projects!tasks_artist_project_id_fkey ( name ),
-  subprojects ( name ),
-  task_assignees!task_assignees_task_id_fkey (
-    user_id,
-    profiles!task_assignees_user_id_fkey ( full_name, email )
-  )
-`;
 
 /**
  * Trae una tarea y verifica que la persona pueda verla, con la misma regla
@@ -251,7 +196,6 @@ async function comentarTarea(ctx: McpContext, input: z.infer<typeof comentarTare
 
   return { comentario_id: comment.id, tarea: task.title, autor: author, fecha: comment.created_at, url: taskUrl(ctx, task.id) };
 }
-
 interface ToolDefinition<S extends z.ZodType> {
   name: string;
   title: string;
@@ -282,6 +226,15 @@ export const MCP_TOOLS = [
     input: verTareaInput,
     readOnly: true,
     run: verTarea,
+  }),
+  defineTool({
+    name: "crear_tarea",
+    title: "Crear tarea",
+    description:
+      "Crea una tarea nueva en un proyecto de Artist Pro. Queda en estado sin empezar. Se puede asignar a integrantes del proyecto con `responsables`; si no se indica, queda asignada a la persona conectada. Los responsables no se pueden cambiar despues desde aca.",
+    input: crearTareaInput,
+    readOnly: false,
+    run: crearTarea,
   }),
   defineTool({
     name: "actualizar_estado",

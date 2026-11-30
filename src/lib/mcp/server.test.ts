@@ -23,12 +23,12 @@ test("initialize negocia la version del protocolo", async () => {
   assert.equal((unknown?.result as { protocolVersion: string }).protocolVersion, "2025-11-25");
 });
 
-test("tools/list expone solo las cuatro herramientas de tareas", async () => {
+test("tools/list expone solo las cinco herramientas de tareas", async () => {
   const res = await handleMcpMessage({ jsonrpc: "2.0", id: 1, method: "tools/list" }, ctx);
   const tools = (res?.result as { tools: Array<{ name: string; inputSchema: { type: string } }> }).tools;
   assert.deepEqual(
     tools.map((t) => t.name),
-    ["mis_tareas", "ver_tarea", "actualizar_estado", "comentar_tarea"]
+    ["mis_tareas", "ver_tarea", "crear_tarea", "actualizar_estado", "comentar_tarea"]
   );
   for (const tool of tools) assert.equal(tool.inputSchema.type, "object");
 });
@@ -55,6 +55,24 @@ test("parametros invalidos y herramientas desconocidas vuelven como isError", as
     ctx
   );
   assert.equal((unknownTool?.result as { isError: boolean }).isError, true);
+});
+
+test("crear_tarea valida titulo, prioridad y fecha antes de tocar la base", async () => {
+  for (const args of [
+    {},
+    { titulo: "   " },
+    { titulo: "Llamar al local", prioridad: "urgente" },
+    { titulo: "Llamar al local", vence: "mañana" },
+    { titulo: "Llamar al local", vence: "2026-13-40" },
+    { titulo: "Llamar al local", responsables: "Diego" },
+    { titulo: "Llamar al local", responsables: [""] },
+  ]) {
+    const res = await handleMcpMessage(
+      { jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "crear_tarea", arguments: args } },
+      ctx
+    );
+    assert.equal((res?.result as { isError: boolean }).isError, true, JSON.stringify(args));
+  }
 });
 
 test("solo se confia en retornos de Claude o de la propia maquina", () => {

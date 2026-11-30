@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
-import { ListChecks, MessageSquareText, RefreshCw, ShieldAlert, ShieldCheck } from "lucide-react";
+import { ListChecks, ListPlus, MessageSquareText, RefreshCw, ShieldAlert, ShieldCheck } from "lucide-react";
 import { createSupabaseServer } from "@/lib/supabase-server";
 import { isTrustedRedirectUri, redirectHost } from "@/lib/mcp/oauth-clients";
 import { decideAuthorization } from "./actions";
@@ -15,6 +15,7 @@ export const metadata: Metadata = { title: "Autorizar acceso — Artist Pro" };
 
 const PERMISSIONS = [
   { icon: ListChecks, label: "Ver las tareas que tienes asignadas y su detalle" },
+  { icon: ListPlus, label: "Crear tareas y asignarlas a personas del proyecto" },
   { icon: RefreshCw, label: "Cambiar el estado de tus tareas" },
   { icon: MessageSquareText, label: "Dejar comentarios en tareas a tu nombre" },
 ];
