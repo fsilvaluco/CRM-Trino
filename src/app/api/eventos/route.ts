@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireAuth } from "@/lib/supabase-server";
 import { logActivity } from "@/lib/activity-logs";
-import type { ShowStatus } from "@/types/shows";
+import type { ShowStatus, ClosingStatus } from "@/types/shows";
+import { getClosingStatusForShows } from "@/lib/event-closing-status";
 import {
   getProjectPermissions,
   getProjectPermissionsForMany,
@@ -12,7 +13,7 @@ import {
 } from "@/lib/project-roles";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-function mapLiveShow(row: any, canViewCosts: boolean) {
+function mapLiveShow(row: any, canViewCosts: boolean, closingStatus: ClosingStatus | null = null) {
   return {
     id: row.id,
     projectId: row.project_id ?? null,
@@ -39,6 +40,9 @@ function mapLiveShow(row: any, canViewCosts: boolean) {
     dealTitle: row.deals?.title ?? null,
     name: row.name ?? row.venue,
     tour: row.tour ?? null,
+    // Estado del cierre de caja (sin montos: solo si se cerro y cuantos
+    // firmaron) -- lo ve cualquiera que vea el evento.
+    closingStatus,
   };
 }
 
@@ -92,8 +96,16 @@ export async function GET(request: NextRequest) {
 
   const visible = allRows.filter((r) => canViewEvent(permsByProject.get(r.project_id) ?? null));
 
+  // Si el calculo del cierre falla, el listado igual se entrega: solo
+  // quedan sin etiqueta.
+  const closingByShow = await getClosingStatusForShows(supabase, visible).catch(
+    () => new Map<string, ClosingStatus>()
+  );
+
   return NextResponse.json(
-    visible.map((r) => mapLiveShow(r, canViewEventCosts(permsByProject.get(r.project_id) ?? null)))
+    visible.map((r) =>
+      mapLiveShow(r, canViewEventCosts(permsByProject.get(r.project_id) ?? null), closingByShow.get(r.id) ?? null)
+    )
   );
 }
 

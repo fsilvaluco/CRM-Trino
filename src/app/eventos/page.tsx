@@ -16,6 +16,7 @@ import { format } from "date-fns";
 import { es } from "date-fns/locale";
 import type { LiveShow, ShowStatus } from "@/types/shows";
 import { useConfirm } from "@/components/shared/ConfirmProvider";
+import { ClosingStatusBadge } from "@/components/events/ClosingStatusBadge";
 
 const STATUS_CONFIG: Record<ShowStatus, { label: string; className: string }> = {
   cotizando: { label: "Cotizando", className: "bg-yellow-100 text-yellow-700" },
@@ -70,7 +71,7 @@ export default function EventosPage() {
   const [editingShow, setEditingShow] = useState<LiveShow | null>(null);
   const [filterStatus, setFilterStatus] = useState<"all" | ShowStatus>("all");
   const [filterTour, setFilterTour] = useState<string>("all");
-  const [timeFilter, setTimeFilter] = useState<"upcoming" | "past" | "all">("upcoming");
+  const [timeFilter, setTimeFilter] = useState<"upcoming" | "past" | "all" | "closing">("upcoming");
   const [confirmingId, setConfirmingId] = useState<string | null>(null);
   const [duplicatingId, setDuplicatingId] = useState<string | null>(null);
 
@@ -157,6 +158,8 @@ export default function EventosPage() {
 
   const timeFilteredShows = shows.filter((s) => {
     if (timeFilter === "all") return true;
+    // "Pendientes de cierre": realizados cuya caja falta cerrar o firmar.
+    if (timeFilter === "closing") return Boolean(s.closingStatus) && s.closingStatus!.state !== "firmado";
     const past = isPastDate(s);
     // Bajo "Próximos" se sigue viendo un evento pasado si todavia necesita
     // confirmación -- sigue pendiente de resolver, esconderlo seria peor.
@@ -172,6 +175,8 @@ export default function EventosPage() {
     // Para "Pasados"/"Todos" se invierte: lo más reciente arriba, lo más
     // antiguo al final -- es como se espera navegar un historial.
     .sort((a, b) => (timeFilter === "upcoming" ? a.date.localeCompare(b.date) : b.date.localeCompare(a.date)));
+
+  const pendingClosingCount = shows.filter((s) => s.closingStatus && s.closingStatus.state !== "firmado").length;
 
   const availableTours = [...new Set(shows.map((s) => s.tour).filter(Boolean) as string[])].sort();
 
@@ -232,6 +237,19 @@ export default function EventosPage() {
           onClick={() => setTimeFilter("all")}
         >
           Todos
+        </Button>
+        <Button
+          size="sm"
+          variant={timeFilter === "closing" ? "default" : "outline"}
+          className="cursor-pointer"
+          onClick={() => setTimeFilter("closing")}
+        >
+          Pendientes de cierre
+          {pendingClosingCount > 0 && (
+            <span className="ml-1.5 rounded-full bg-red-100 text-red-700 px-1.5 text-xs font-semibold">
+              {pendingClosingCount}
+            </span>
+          )}
         </Button>
       </div>
 
@@ -297,6 +315,7 @@ export default function EventosPage() {
                       <Badge variant="secondary" className={`text-xs ${getStatusConfig(show.status).className}`}>
                         {getStatusConfig(show.status).label}
                       </Badge>
+                      {show.closingStatus && <ClosingStatusBadge showId={show.id} status={show.closingStatus} />}
                       {show.projectName && (
                         <Badge variant="outline" className="text-xs">{show.projectName}</Badge>
                       )}
