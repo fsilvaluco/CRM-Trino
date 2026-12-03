@@ -1,5 +1,14 @@
 export type ShowStatus = "cotizando" | "confirmado" | "realizado" | "cancelado";
 
+// Estado del cierre de caja de un evento realizado, para el listado:
+// "pendiente" = la caja no se ha cerrado; "firmas" = cerrada pero falta
+// alguien por firmar; "firmado" = firmaron todos (equipo y externos).
+export interface ClosingStatus {
+  state: "pendiente" | "firmas" | "firmado";
+  signed: number;
+  total: number;
+}
+
 export interface TicketTier {
   id: string;
   position: number;
@@ -119,4 +128,7 @@ export interface LiveShow {
   updatedAt: string;
   projectName: string | null;
   dealTitle: string | null;
+  // Solo lo devuelve el listado (GET /api/eventos). null/ausente = el
+  // evento no lleva etiqueta de cierre.
+  closingStatus?: ClosingStatus | null;
 }
