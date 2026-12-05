@@ -14,7 +14,7 @@ import { PullToRefresh } from "@/components/layout/PullToRefresh";
 // "/oauth/consent" es la pantalla de autorizacion OAuth (conectar Claude):
 // se muestra sin el chrome de la app y resuelve su propia sesion en el
 // servidor (redirige a /login?next=... si hace falta).
-const PUBLIC_PATHS = ["/login", "/auth/activate", "/forgot-password", "/reset-password", "/oauth/consent"];
+const PUBLIC_PATHS = ["/login", "/acceso-gira", "/auth/activate", "/forgot-password", "/reset-password", "/oauth/consent"];
 // "/s/" son los Smartlinks (pagina publica /s/{slug}) -- sin esto, cualquiera
 // sin sesion que abre el link (el caso de uso completo: mandarlo por correo a
 // alguien que no tiene cuenta en el CRM) cae en el login en vez de ver la
@@ -26,6 +26,7 @@ const PUBLIC_PATHS = ["/login", "/auth/activate", "/forgot-password", "/reset-pa
 // prensa sin cuenta para oir un lanzamiento antes de que salga.
 const PUBLIC_PREFIXES = ["/rate/", "/embed/", "/e/", "/d/", "/s/", "/firmar/", "/escucha/"];
 const GUEST_ONLY_PATHS = ["/login", "/forgot-password"];
+// "/acceso-gira" (ingreso con codigo de quienes viajan) redirige sola a /mi-gira cuando ya hay sesion.
 // "/mi-gira" es la vista del viajero (itinerario de gira): exige sesion, pero
 // se muestra sin el menu del CRM. Las cuentas que solo existen para una gira
 // (sin organizacion) viven ahi: si abren cualquier otra pantalla se las

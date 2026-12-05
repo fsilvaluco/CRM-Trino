@@ -24,7 +24,8 @@ function lastSeen(iso: string | null): string {
 }
 
 // Personas que viajan: se les crea una cuenta que solo abre /mi-gira.
-// La clave se muestra una sola vez, para copiarla y entregarla.
+// Reciben una invitacion por correo y entran con un codigo (/acceso-gira).
+// "Generar clave" queda de respaldo: la clave se muestra una sola vez.
 export function TourPeoplePanel({
   tourId,
   people,
@@ -53,7 +54,9 @@ export function TourPeoplePanel({
       setFullName("");
       setRoleLabel("");
       if (d.password) setCredentials({ email: d.email, password: d.password });
-      else toast.success("Esa persona ya tenía cuenta: entra con su clave de siempre.");
+      else if (d.invited) toast.success("Le enviamos la invitación a su correo. Entra con un código, sin clave.");
+      else if (d.crewOnly) toast.error("Quedó en la gira, pero no se pudo enviar la invitación. Avísale que entre en /acceso-gira con su correo.");
+      else toast.success("Esa persona es del equipo: entra con su clave de siempre.");
       onChanged();
     } catch (e) {
       toast.error((e as Error).message);
@@ -84,7 +87,7 @@ export function TourPeoplePanel({
 
   async function copyCredentials() {
     if (!credentials) return;
-    const text = `Tu acceso al itinerario de la gira:\n${window.location.origin}/login\nUsuario: ${credentials.email}\nClave: ${credentials.password}`;
+    const text = `Tu acceso al itinerario de la gira:\n${window.location.origin}/acceso-gira\nUsuario: ${credentials.email}\nClave: ${credentials.password}`;
     try {
       await navigator.clipboard.writeText(text);
       toast.success("Copiado");
@@ -125,7 +128,7 @@ export function TourPeoplePanel({
               {canEdit && (
                 <div className="flex gap-1">
                   {p.crewOnly && (
-                    <Button size="icon-sm" variant="ghost" onClick={() => resetPassword(p)} aria-label={`Generar clave nueva para ${p.name}`} title="Generar clave nueva" className="cursor-pointer">
+                    <Button size="icon-sm" variant="ghost" onClick={() => resetPassword(p)} aria-label={`Generar clave nueva para ${p.name}`} title="Generar clave (respaldo si no le llega el código)" className="cursor-pointer">
                       <KeyRound className="h-4 w-4" />
                     </Button>
                   )}
@@ -158,7 +161,7 @@ export function TourPeoplePanel({
                 <Label htmlFor="tp-role">Rol en la gira (opcional)</Label>
                 <Input id="tp-role" value={roleLabel} onChange={(e) => setRoleLabel(e.target.value)} placeholder="Baterista, sonidista, road manager…" />
               </div>
-              <p className="text-xs text-muted-foreground">Si el correo no tiene cuenta, se crea una y te mostramos la clave para que se la entregues.</p>
+              <p className="text-xs text-muted-foreground">Le llega una invitación a ese correo. Para entrar pide un código que se envía solo a esa casilla: nadie más puede usar la invitación.</p>
               <div className="flex justify-end gap-2">
                 <Button variant="outline" onClick={() => setAdding(false)} className="cursor-pointer">Cancelar</Button>
                 <Button onClick={add} disabled={!email.trim() || saving} className="cursor-pointer">Agregar</Button>
