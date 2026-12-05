@@ -6,7 +6,13 @@ import type { TicketTier } from "@/types/shows";
 import { compressImage } from "@/lib/image-compress";
 import { useConfirm } from "@/components/shared/ConfirmProvider";
 import type { DirtyRef, EventDetail, TicketsSource } from "../types";
-import { formatCents, newId, normalizeTicketsSource, TICKETS_STALE_DAYS } from "../utils";
+import { newId, normalizeTicketsSource, TICKETS_STALE_DAYS } from "../utils";
+
+// "" = no configurado (null en la base); acepta coma decimal ("4,2").
+function parsePct(value: string): number | null {
+  const n = parseFloat(value.trim().replace(",", "."));
+  return Number.isFinite(n) ? n : null;
+}
 
 type ExtractedTier = { label: string; unitPrice: number | null; quantitySold: number | null; capacity: number | null; statusLabel: string | null };
 
@@ -15,12 +21,14 @@ export function useTicketsSection({
   id,
   eventApiUrl,
   ticketSalesUrl,
+  canEditCosts,
   dirtyRef,
   reload,
 }: {
   id: string;
   eventApiUrl: string;
   ticketSalesUrl: string;
+  canEditCosts: boolean;
   dirtyRef: DirtyRef;
   reload: () => void;
 }) {
@@ -43,19 +51,32 @@ export function useTicketsSection({
   // le corresponde al proyecto sobre el neto -- ver migración 083. Se
   // guardan como string en el input para permitir "" mientras se edita
   // (null = no configurado, se comporta como antes sin descuentos).
-  const [ivaPct, setIvaPct] = useState<string>("");
-  const [comisionPct, setComisionPct] = useState<string>("");
-  const [scdPct, setScdPct] = useState<string>("");
-  const [splitProjectPct, setSplitProjectPct] = useState<string>("");
+  // Se guardan junto con los tramos ("Guardar entradas"); el ingreso del
+  // evento lo recalcula la base con cada cambio (migración 114).
+  const [ivaPct, setIvaPctRaw] = useState<string>("");
+  const [comisionPct, setComisionPctRaw] = useState<string>("");
+  const [scdPct, setScdPctRaw] = useState<string>("");
+  const [splitProjectPct, setSplitProjectPctRaw] = useState<string>("");
+  // Sobre qué se cobra el SCD: el bruto (con IVA) o el neto (sin IVA).
+  const [scdBase, setScdBaseRaw] = useState<"bruto" | "neto">("bruto");
+  const [savingOverride, setSavingOverride] = useState(false);
+
+  function markDirty<T>(setter: (value: T) => void) {
+    return (value: T) => {
+      setter(value);
+      setDirty(true);
+    };
+  }
 
   const hydrate = useCallback(
     (data: EventDetail) => {
       if (dirtyRef.current.tickets) return;
       setTicketTiers(data.ticketTiers ?? []);
-      setIvaPct(data.ticketIvaPct != null ? String(data.ticketIvaPct) : "");
-      setComisionPct(data.ticketComisionPct != null ? String(data.ticketComisionPct) : "");
-      setScdPct(data.ticketScdPct != null ? String(data.ticketScdPct) : "");
-      setSplitProjectPct(data.ticketSplitProjectPct != null ? String(data.ticketSplitProjectPct) : "");
+      setIvaPctRaw(data.ticketIvaPct != null ? String(data.ticketIvaPct) : "");
+      setComisionPctRaw(data.ticketComisionPct != null ? String(data.ticketComisionPct) : "");
+      setScdPctRaw(data.ticketScdPct != null ? String(data.ticketScdPct) : "");
+      setSplitProjectPctRaw(data.ticketSplitProjectPct != null ? String(data.ticketSplitProjectPct) : "");
+      setScdBaseRaw(data.ticketScdBase === "neto" ? "neto" : "bruto");
       setUpdatedAt(data.ticketsUpdatedAt ?? null);
       setSource(normalizeTicketsSource(data.ticketsUpdatedSource));
       setDirty(false);
@@ -82,6 +103,7 @@ export function useTicketsSection({
         quantitySold: newTierQty ? parseInt(newTierQty, 10) : 0,
         capacity: newTierCapacity ? parseInt(newTierCapacity, 10) : null,
         statusLabel: null,
+        sinDescuentos: false,
       },
     ]);
     setNewTierLabel("");
@@ -104,11 +126,29 @@ export function useTicketsSection({
             quantitySold: t.quantitySold,
             capacity: t.capacity,
             statusLabel: t.statusLabel,
+            sinDescuentos: t.sinDescuentos,
           })),
           source,
         }),
       });
       if (!res.ok) throw new Error();
+      // Los % de descuento son plata: solo los manda quien puede editar
+      // costos. Con tramos y % guardados, la base recalcula sola el
+      // ingreso por entradas del evento.
+      if (canEditCosts) {
+        const pctRes = await fetch(eventApiUrl, {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            ticketIvaPct: parsePct(ivaPct),
+            ticketComisionPct: parsePct(comisionPct),
+            ticketScdPct: parsePct(scdPct),
+            ticketSplitProjectPct: parsePct(splitProjectPct),
+            ticketScdBase: scdBase,
+          }),
+        });
+        if (!pctRes.ok) throw new Error();
+      }
       setUpdatedAt(new Date().toISOString());
       toast.success("Entradas guardadas");
       // Mismo caso que saveCosts() -- sin esto el refetch no repuebla los
@@ -123,26 +163,6 @@ export function useTicketsSection({
     }
   }
 
-  // Bruto -> se descuentan IVA/comisión/SCD -> Neto -> se reparte el % que
-  // le corresponde al proyecto (el resto se lo queda el venue/productora).
-  // El precio de la entrada ya incluye IVA, así que el IVA se extrae del
-  // bruto (bruto - bruto/1,19), no se calcula como % encima. Comisión y SCD
-  // sí son % directos del bruto. Si no hay ningún % configurado,
-  // montoProyecto = bruto (mismo comportamiento de antes).
-  const breakdown = useMemo(() => {
-    const bruto = ticketTiers.reduce((sum, t) => sum + t.unitPrice * t.quantitySold, 0);
-    const ivaPctN = parseFloat(ivaPct) || 0;
-    const comisionPctN = parseFloat(comisionPct) || 0;
-    const scdPctN = parseFloat(scdPct) || 0;
-    const splitPct = splitProjectPct.trim() === "" ? 100 : parseFloat(splitProjectPct) || 0;
-    const iva = bruto - bruto / (1 + ivaPctN / 100);
-    const descuentos = Math.round(iva + bruto * ((comisionPctN + scdPctN) / 100));
-    const neto = bruto - descuentos;
-    const montoProyecto = Math.round(neto * (splitPct / 100));
-    const hasDescuentos = ivaPctN > 0 || comisionPctN > 0 || scdPctN > 0 || splitProjectPct.trim() !== "";
-    return { bruto, ivaPct: ivaPctN, comisionPct: comisionPctN, scdPct: scdPctN, splitPct, descuentos, neto, montoProyecto, hasDescuentos };
-  }, [ticketTiers, ivaPct, comisionPct, scdPct, splitProjectPct]);
-
   // Más de una semana sin actualizar = los números ya no son confiables.
   const stale = useMemo(() => {
     if (!updatedAt) return false;
@@ -150,25 +170,25 @@ export function useTicketsSection({
     return ms > TICKETS_STALE_DAYS * 24 * 60 * 60 * 1000;
   }, [updatedAt]);
 
-  async function applyToIncome() {
-    const { montoProyecto } = breakdown;
+  // Override manual del ingreso por entradas: se guarda al toque (no pasa
+  // por "Guardar entradas"). null = volver al cálculo automático.
+  async function setIncomeOverride(amountCents: number | null, note: string | null) {
+    setSavingOverride(true);
     try {
       const res = await fetch(eventApiUrl, {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          ticketIncome: montoProyecto,
-          ticketIvaPct: ivaPct.trim() === "" ? null : parseFloat(ivaPct),
-          ticketComisionPct: comisionPct.trim() === "" ? null : parseFloat(comisionPct),
-          ticketScdPct: scdPct.trim() === "" ? null : parseFloat(scdPct),
-          ticketSplitProjectPct: splitProjectPct.trim() === "" ? null : parseFloat(splitProjectPct),
-        }),
+        body: JSON.stringify({ ticketIncomeOverride: amountCents, ticketIncomeOverrideNote: note }),
       });
       if (!res.ok) throw new Error();
-      toast.success(`Entradas del evento actualizadas a ${formatCents(montoProyecto)}`);
+      toast.success(amountCents == null ? "Ingreso por entradas de vuelta en automático" : "Ingreso por entradas fijado a mano");
       reload();
+      return true;
     } catch {
-      toast.error("No se pudo actualizar el ingreso por entradas");
+      toast.error("No se pudo guardar el monto");
+      return false;
+    } finally {
+      setSavingOverride(false);
     }
   }
 
@@ -213,7 +233,7 @@ export function useTicketsSection({
           if (existingIndex >= 0) {
             next[existingIndex] = { ...next[existingIndex], ...patch };
           } else {
-            next.push({ id: `tmp-${newId()}`, position: next.length, ...patch });
+            next.push({ id: `tmp-${newId()}`, position: next.length, sinDescuentos: false, ...patch });
             added += 1;
           }
         }
@@ -275,8 +295,14 @@ export function useTicketsSection({
       }
       // A diferencia del pantallazo (que agrega), sincronizar REEMPLAZA --
       // es justamente para mantener los numeros al dia, no para acumular.
-      setTicketTiers(
-        tiers.map((t: ExtractedTier, i: number) => ({
+      // Excepción: los tramos "sin descuentos" (ventas internas) no existen
+      // en la ticketera, así que se conservan; y si la ticketera trae un
+      // tramo con el mismo nombre, mantiene la marca.
+      setTicketTiers((prev) => {
+        const exentos = prev.filter((t) => t.sinDescuentos);
+        const key = (label: string) => label.trim().toLowerCase();
+        const exentoLabels = new Set(exentos.map((t) => key(t.label)));
+        const synced = (tiers as ExtractedTier[]).map((t, i) => ({
           id: `tmp-${newId()}`,
           position: i,
           label: t.label || "Tramo",
@@ -284,8 +310,14 @@ export function useTicketsSection({
           quantitySold: t.quantitySold ?? 0,
           capacity: t.capacity ?? null,
           statusLabel: t.statusLabel ?? null,
-        }))
-      );
+          sinDescuentos: exentoLabels.has(key(t.label || "Tramo")),
+        }));
+        const syncedLabels = new Set(synced.map((t) => key(t.label)));
+        const kept = exentos
+          .filter((t) => !syncedLabels.has(key(t.label)))
+          .map((t, i) => ({ ...t, position: synced.length + i }));
+        return [...synced, ...kept];
+      });
       setSource("link");
       setDirty(true);
       toast.success(`${tiers.length} tramo(s) sincronizados -- revisa antes de guardar`);
@@ -298,11 +330,16 @@ export function useTicketsSection({
 
   return {
     ticketTiers, dirty, saving, save, edit, addTier,
-    extracting, handleScreenshot, syncing, handleSync, applyToIncome,
+    extracting, handleScreenshot, syncing, handleSync,
+    setIncomeOverride, savingOverride,
     newTierLabel, setNewTierLabel, newTierPrice, setNewTierPrice,
     newTierQty, setNewTierQty, newTierCapacity, setNewTierCapacity,
-    updatedAt, source, stale, breakdown,
-    ivaPct, setIvaPct, comisionPct, setComisionPct, scdPct, setScdPct, splitProjectPct, setSplitProjectPct,
+    updatedAt, source, stale,
+    ivaPct, setIvaPct: markDirty(setIvaPctRaw),
+    comisionPct, setComisionPct: markDirty(setComisionPctRaw),
+    scdPct, setScdPct: markDirty(setScdPctRaw),
+    splitProjectPct, setSplitProjectPct: markDirty(setSplitProjectPctRaw),
+    scdBase, setScdBase: markDirty(setScdBaseRaw),
     hydrate,
   };
 }

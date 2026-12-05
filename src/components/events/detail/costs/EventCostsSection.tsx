@@ -4,7 +4,6 @@ import { Card, CardContent } from "@/components/ui/card";
 import { ImportCostsDialog } from "@/components/events/ImportCostsDialog";
 import { SortableList } from "@/components/events/SortableList";
 import { SignedFileLink } from "@/components/finances/SignedFileLink";
-import { Button } from "@/components/ui/button";
 import { Paperclip, Trash2 } from "lucide-react";
 import type { EventDetail, PrintSection, SignatureData, SuggestionFetcher } from "../types";
 import { formatCents, formatDateTime } from "../utils";
@@ -167,10 +166,19 @@ export function EventCostsSection({
             <p className="text-sm text-muted-foreground">
               Total planilla: <span className="font-semibold text-foreground">{formatCents(costsTotal)}</span>
             </p>
-            {!costSheetClosed && canEditCosts && (
-              <Button size="sm" variant="ghost" className="h-7 text-xs cursor-pointer no-print" onClick={costs.applyToExpenses}>
-                Usar como Egresos del evento
-              </Button>
+            {/* Los Egresos del evento son siempre esta suma: la base la
+                recalcula sola con cada cambio (migración 114). Con la caja
+                cerrada queda fijo lo que se firmó. */}
+            {costSheetClosed && event.expenses != null && event.expenses !== costsTotal ? (
+              <p className="text-xs text-amber-600 no-print">
+                Egresos firmados al cierre: {formatCents(event.expenses)}
+              </p>
+            ) : (
+              !costSheetClosed && (
+                <p className="text-xs text-muted-foreground no-print">
+                  {costs.dirty ? "Guarda los costos para actualizar los Egresos" : "Egresos del evento al día"}
+                </p>
+              )
             )}
           </div>
         )}

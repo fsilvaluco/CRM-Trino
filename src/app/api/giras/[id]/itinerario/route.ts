@@ -10,7 +10,7 @@ type Ctx = { params: Promise<{ id: string }> };
 
 // GET /api/giras/[id]/itinerario -- lo que usa la pestaña Itinerario del
 // equipo: entradas, informacion util, personas que viajan y fechas de show.
-// Las tablas del itinerario no tienen policies (migracion 112): se leen con
+// Las tablas del itinerario no tienen policies (migracion 117): se leen con
 // el service role despues de validar el acceso a la gira.
 export async function GET(_request: NextRequest, { params }: Ctx) {
   const { id } = await params;

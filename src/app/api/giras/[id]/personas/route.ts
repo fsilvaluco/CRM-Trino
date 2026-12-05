@@ -12,7 +12,7 @@ const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 //
 // Si el correo no tiene cuenta, se crea una SIN organizacion: asi la
 // persona solo puede abrir /mi-gira (ninguna policy de la app le deja leer
-// nada mas, ver migracion 112). La clave inicial se devuelve UNA sola vez
+// nada mas, ver migracion 117). La clave inicial se devuelve UNA sola vez
 // en esta respuesta para que el equipo se la entregue; no se guarda.
 // Si el correo ya tiene cuenta (alguien del equipo), solo se le suma a la
 // gira y sigue entrando con su clave de siempre.

@@ -9,6 +9,7 @@ import { Sidebar } from "@/components/layout/Sidebar";
 import { Header } from "@/components/layout/Header";
 import { MobileBottomNav } from "@/components/layout/MobileBottomNav";
 import { AutoRequestPushPermission } from "@/components/layout/AutoRequestPushPermission";
+import { PullToRefresh } from "@/components/layout/PullToRefresh";
 
 // "/oauth/consent" es la pantalla de autorizacion OAuth (conectar Claude):
 // se muestra sin el chrome de la app y resuelve su propia sesion en el
@@ -164,6 +165,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         Saltar al contenido
       </a>
       <AutoRequestPushPermission />
+      <PullToRefresh scrollerId="contenido-principal" />
       <Sidebar collapsed={sidebarCollapsed} onToggle={toggleSidebar} />
       <div className="flex-1 flex flex-col min-w-0 overflow-hidden">
         <Header />

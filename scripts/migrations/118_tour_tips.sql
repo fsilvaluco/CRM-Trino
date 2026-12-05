@@ -1,12 +1,12 @@
 -- ============================================================
--- Migration 113: Consejos de la gira
+-- Migration 118: Consejos de la gira
 -- ============================================================
 -- Consejos que escribe el equipo para quienes viajan (/mi-gira). Con `day`
 -- el consejo aparece solo ese dia; sin `day` vale para toda la gira.
 -- Los consejos automaticos segun el clima no se guardan: se calculan en el
 -- navegador (src/lib/tours/weather.ts).
 --
--- Igual que el resto del itinerario (migracion 112): RLS activado y sin
+-- Igual que el resto del itinerario (migracion 117): RLS activado y sin
 -- policies, solo se lee y escribe con el service role desde las rutas.
 -- ============================================================
 

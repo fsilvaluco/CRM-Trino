@@ -1,5 +1,5 @@
 -- ============================================================
--- Migration 112: Itinerario de gira, personas de la gira y muro
+-- Migration 117: Itinerario de gira, personas de la gira y muro
 -- ============================================================
 -- Vista del viajero (/mi-gira): musicos y equipo que viaja ven el
 -- itinerario de la gira sin acceso a venta, auspicios ni presupuesto.

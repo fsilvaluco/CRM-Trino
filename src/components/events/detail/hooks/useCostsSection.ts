@@ -6,7 +6,7 @@ import type { CostItem } from "@/types/shows";
 import type { ParsedCostRow } from "@/lib/cost-sheet-io";
 import { fileToBase64 } from "@/components/finances/TransactionForm";
 import type { DirtyRef, EventDetail } from "../types";
-import { formatCents, newId, uploadFinancesFile } from "../utils";
+import { newId, uploadFinancesFile } from "../utils";
 import { useNewCostForm } from "./useNewCostForm";
 
 const MAX_FILE_BYTES = 25 * 1024 * 1024;
@@ -225,22 +225,6 @@ export function useCostsSection({
     }
   }
 
-  async function applyToExpenses() {
-    const total = costItems.reduce((sum, c) => sum + (c.amount || 0), 0);
-    try {
-      const res = await fetch(eventApiUrl, {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ expenses: total }),
-      });
-      if (!res.ok) throw new Error();
-      toast.success(`Gastos del evento actualizados a ${formatCents(total)}`);
-      reload();
-    } catch {
-      toast.error("No se pudo actualizar el gasto del evento");
-    }
-  }
-
   // Comprobante de la transferencia del reparto de utilidad -- pensado
   // como el paso final del evento, después de que todos firmaron: se
   // sube la captura/PDF de la transferencia y queda marcado como
@@ -347,7 +331,7 @@ export function useCostsSection({
 
   return {
     costItems, dirty, saving, save, edit, updateItem, updateItemPayment,
-    uploadItemComprobante, uploadItemPaymentProof, applyToExpenses,
+    uploadItemComprobante, uploadItemPaymentProof,
     profitSplitNote, setProfitSplitNote: markDirty(setProfitSplitNote),
     profitSplitProjectPct, setProfitSplitProjectPct: markDirty(setProfitSplitProjectPct),
     profitSplitTrinoPct, setProfitSplitTrinoPct: markDirty(setProfitSplitTrinoPct),
