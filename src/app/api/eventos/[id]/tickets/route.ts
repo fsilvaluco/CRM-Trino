@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireAuth } from "@/lib/supabase-server";
-import { getProjectPermissions, canViewEvent, canEditEvent } from "@/lib/project-roles";
+import { getProjectPermissions, canViewEvent, canEditEvent, canEditEventCosts } from "@/lib/project-roles";
 import { logActivity } from "@/lib/activity-logs";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -13,6 +13,7 @@ function mapRow(r: any) {
     quantitySold: r.quantity_sold,
     capacity: r.capacity ?? null,
     statusLabel: r.status_label ?? null,
+    sinDescuentos: r.sin_descuentos ?? false,
   };
 }
 
@@ -88,10 +89,15 @@ export async function PUT(
 
   const { data: existing } = await supabase
     .from("event_ticket_tiers")
-    .select("id")
+    .select("id, sin_descuentos")
     .eq("show_id", id);
 
   const existingIds = new Set((existing ?? []).map((r) => r.id));
+  // "Sin descuentos" cambia cuánta plata le llega al proyecto, así que solo
+  // lo decide quien puede editar costos. Para el resto se conserva lo que
+  // ya tenía cada tramo (y los tramos nuevos nacen con descuentos).
+  const canSetSinDescuentos = canEditEventCosts(perm);
+  const currentSinDescuentos = new Map((existing ?? []).map((r) => [r.id as string, Boolean(r.sin_descuentos)]));
   const keptIds = new Set(
     items.filter((it: { id?: string }) => it.id).map((it: { id: string }) => it.id)
   );
@@ -110,6 +116,7 @@ export async function PUT(
         quantitySold?: number;
         capacity?: number | null;
         statusLabel?: string | null;
+        sinDescuentos?: boolean;
       },
       index: number
     ) => ({
@@ -121,6 +128,9 @@ export async function PUT(
       quantity_sold: typeof it.quantitySold === "number" ? it.quantitySold : 0,
       capacity: typeof it.capacity === "number" ? it.capacity : null,
       status_label: it.statusLabel || null,
+      sin_descuentos: canSetSinDescuentos
+        ? it.sinDescuentos === true
+        : (it.id ? currentSinDescuentos.get(it.id) ?? false : false),
     })
   );
 
@@ -128,6 +138,9 @@ export async function PUT(
     const { error: upsertError } = await supabase.from("event_ticket_tiers").upsert(rows);
     if (upsertError) return NextResponse.json({ error: upsertError.message }, { status: 500 });
   }
+
+  // El ingreso por entradas del evento (shows.ticket_income) no se toca
+  // aquí: lo recalcula el trigger de event_ticket_tiers (migración 112).
 
   // Marca de frescura: se escribe siempre que se guarden tramos, aunque la
   // lista quede vacia (tambien es informacion: alguien la reviso hoy).

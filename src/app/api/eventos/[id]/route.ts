@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { requireAuth } from "@/lib/supabase-server";
 import { logActivity } from "@/lib/activity-logs";
 import type { ShowStatus } from "@/types/shows";
+import { fetchTicketBreakdown } from "@/lib/event-totals";
 import { getProjectPermissions, canViewEventCosts, canEditEventCosts, canDeleteModule } from "@/lib/project-roles";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -43,6 +44,9 @@ function mapLiveShow(row: any) {
     ticketComisionPct: row.ticket_comision_pct ?? null,
     ticketScdPct: row.ticket_scd_pct ?? null,
     ticketSplitProjectPct: row.ticket_split_project_pct ?? null,
+    ticketScdBase: (row.ticket_scd_base === "neto" ? "neto" : "bruto") as "bruto" | "neto",
+    ticketIncomeOverride: row.ticket_income_override ?? null,
+    ticketIncomeOverrideNote: row.ticket_income_override_note ?? null,
     profitSplitNote: row.profit_split_note ?? null,
     profitSplitProjectPct: row.profit_split_project_pct ?? null,
     profitSplitTrinoPct: row.profit_split_trino_pct ?? null,
@@ -116,9 +120,15 @@ export async function GET(
   ]);
 
   const mappedShow = mapLiveShow(data);
+  // El desglose de entradas lo calcula la base (migración 112); el front
+  // solo lo muestra. Es plata: solo para quien puede ver costos.
+  const ticketBreakdown = canViewCosts ? await fetchTicketBreakdown(supabase, id) : null;
 
   return NextResponse.json({
     ...mappedShow,
+    ticketBreakdown,
+    ticketIncomeOverride: canViewCosts ? mappedShow.ticketIncomeOverride : null,
+    ticketIncomeOverrideNote: canViewCosts ? mappedShow.ticketIncomeOverrideNote : null,
     // Sin acceso a costos: el resumen $ del evento queda null (no 0 --
     // "no sé" es distinto de "el fee es $0") y la Planilla llega vacía.
     fee: canViewCosts ? mappedShow.fee : null,
@@ -164,6 +174,7 @@ export async function GET(
       quantitySold: r.quantity_sold,
       capacity: r.capacity ?? null,
       statusLabel: r.status_label ?? null,
+      sinDescuentos: r.sin_descuentos ?? false,
     })),
     eventContacts: (contactRows ?? []).map((r) => ({
       id: r.id,
@@ -218,6 +229,7 @@ export async function PUT(
     profitSplitProjectPct, profitSplitTrinoPct, profitSplitTransferProofUrl, profitSplitTransferredAt,
     profitSplitProjectLabel, profitSplitTrinoLabel,
     ticketIvaPct, ticketComisionPct, ticketScdPct, ticketSplitProjectPct,
+    ticketScdBase, ticketIncomeOverride, ticketIncomeOverrideNote,
   } = body as {
     date?: string;
     eventTime?: string | null;
@@ -247,6 +259,9 @@ export async function PUT(
     ticketComisionPct?: number | null;
     ticketScdPct?: number | null;
     ticketSplitProjectPct?: number | null;
+    ticketScdBase?: string;
+    ticketIncomeOverride?: number | null;
+    ticketIncomeOverrideNote?: string | null;
   };
 
   const updates: Record<string, unknown> = { updated_at: new Date().toISOString() };
@@ -286,6 +301,10 @@ export async function PUT(
   // no la edita, "staff" ni la ve. Se ignoran estos 3 campos en silencio si
   // vinieran igual en el body (la UI ni se los muestra, esto es defensa en
   // profundidad).
+  // Desde la migración 112, expenses y ticket_income los decide la base:
+  // si el evento tiene ítems de costo o tramos (u override), el trigger
+  // shows_totals_guard pisa lo que venga aquí con el valor calculado. Lo
+  // escrito a mano solo queda en eventos sin planilla / sin tramos.
   if (canEditCosts) {
     if (fee !== undefined) updates.fee = fee ?? 0;
     if (ticketIncome !== undefined) updates.ticket_income = ticketIncome ?? 0;
@@ -294,6 +313,16 @@ export async function PUT(
     if (ticketComisionPct !== undefined) updates.ticket_comision_pct = ticketComisionPct;
     if (ticketScdPct !== undefined) updates.ticket_scd_pct = ticketScdPct;
     if (ticketSplitProjectPct !== undefined) updates.ticket_split_project_pct = ticketSplitProjectPct;
+    if (ticketScdBase === "bruto" || ticketScdBase === "neto") updates.ticket_scd_base = ticketScdBase;
+    if (ticketIncomeOverride !== undefined) {
+      const valid = typeof ticketIncomeOverride === "number" && Number.isFinite(ticketIncomeOverride) && ticketIncomeOverride >= 0;
+      updates.ticket_income_override = valid ? Math.round(ticketIncomeOverride) : null;
+      // Sin override no tiene sentido conservar su nota.
+      if (!valid) updates.ticket_income_override_note = null;
+    }
+    if (ticketIncomeOverrideNote !== undefined && updates.ticket_income_override !== null) {
+      updates.ticket_income_override_note = ticketIncomeOverrideNote?.trim() || null;
+    }
   }
   if (eventLink !== undefined) updates.event_link = eventLink || null;
   if (riderLocal !== undefined) updates.rider_local = riderLocal || null;

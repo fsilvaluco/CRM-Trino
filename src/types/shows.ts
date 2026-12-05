@@ -17,6 +17,37 @@ export interface TicketTier {
   quantitySold: number;
   capacity: number | null;
   statusLabel: string | null;
+  // true = el tramo suma su bruto completo al ingreso, sin IVA, comisión,
+  // SCD ni reparto con el venue (ej. ventas internas) -- migración 112.
+  sinDescuentos: boolean;
+}
+
+// Desglose del ingreso por entradas, calculado por la base (función SQL
+// event_ticket_income_breakdown). Montos en centavos.
+export interface TicketBreakdown {
+  tramos: number;
+  bruto: number;
+  brutoAfecto: number;
+  brutoSinDescuentos: number;
+  iva: number;
+  comision: number;
+  scd: number;
+  descuentos: number;
+  neto: number;
+  splitPct: number;
+  montoProyectoAfecto: number;
+  ingresoCalculado: number;
+  ivaPct: number;
+  comisionPct: number;
+  scdPct: number;
+  scdBase: "bruto" | "neto";
+  override: number | null;
+  overrideNote: string | null;
+  ingresoFinal: number;
+  ingresoGuardado: number;
+  gastosCalculados: number;
+  gastosGuardados: number;
+  cajaCerrada: boolean;
 }
 
 export interface EventContact {
@@ -111,6 +142,13 @@ export interface LiveShow {
   ticketComisionPct: number | null;
   ticketScdPct: number | null;
   ticketSplitProjectPct: number | null;
+  // Sobre qué se cobra el % de SCD: el bruto (precio con IVA) o el neto
+  // (bruto sin IVA). Migración 112.
+  ticketScdBase?: "bruto" | "neto";
+  // Ingreso por entradas fijado a mano (centavos). Si no es null, manda
+  // sobre el cálculo automático de la base.
+  ticketIncomeOverride?: number | null;
+  ticketIncomeOverrideNote?: string | null;
   profitSplitNote: string | null;
   // Reparto de utilidad estructurado -- % de cada lado (null = usar el
   // default 70/30 en el front) y el comprobante de la transferencia
