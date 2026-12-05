@@ -10,6 +10,39 @@ _Checkpoint anterior: v1.12 — 15 de septiembre de 2026 (forzar apertura de app
 
 ---
 
+## 🔒 RLS: escritura de membresías y matriz de permisos solo para quien gestiona equipo (5 dic 2026)
+
+**Estado:** ✅ aplicada en producción el 5 dic 2026 (migración `project_members_write_rls` vía MCP;
+copia en `supabase/migrations/20261205_project_members_write_rls.sql`). Verificado en producción
+suplantando a un miembro sin permiso de gestión, dentro de una transacción revertida: no pudo
+modificar ni insertar en ninguna de las dos tablas, y siguió leyendo el equipo y su matriz.
+
+**El hueco:** `project_members_org_access` y `project_member_permissions_org_access` eran `FOR ALL`
+con `USING` = "es de la organización" y sin `WITH CHECK`. Cualquier cuenta de la organización podía,
+con su token y la anon key (pública), llamar directo a la API REST de Supabase para agregarse a un
+proyecto ajeno, activarse `puede_gestionar_equipo` o editar su matriz, sin pasar por
+`/api/project-members`.
+
+**Qué cambia la migración:**
+- Lectura: igual que antes (toda la organización lee ambas tablas; `*_self_read` no se tocan).
+- Escritura: solo si `can_manage_project_team(project_id)` — `puede_gestionar_equipo` en la fila del
+  proyecto (o en la del proyecto madre si no hay fila directa, igual que `getProjectPermissions`), o
+  owner/admin de la organización. Además la fila debe llevar el `organization_id` del proyecto.
+- `project_members_admin_full` se elimina como política aparte: owner/admin quedan dentro de la
+  función nueva (ahora también con `WITH CHECK`). Se mantiene porque lo usan `/api/admin/project-members`,
+  `/api/admin/project-members/permissions` y el alta del creador en `POST /api/projects`.
+- Ninguna ruta de la app necesitó cambios: todas ya validaban lo mismo antes de escribir.
+
+**Probado** en un Postgres local con réplica de las políticas actuales (34 casos, antes y después).
+
+**Pendiente / no cubierto:**
+- La regla "un proyecto nunca queda sin gestor" sigue viviendo solo en las rutas: alguien que SÍ
+  gestiona equipo podría saltársela por REST. Haría falta un trigger.
+- La matriz de permisos de los compañeros sigue siendo legible por toda la organización vía REST
+  (ROLES.md 0.2.4 dice que solo la ve quien gestiona equipo). Se dejó así para no romper lecturas.
+
+---
+
 ## 🔌 MCP remoto para el equipo: tareas desde Claude (13 nov 2026)
 
 **Para qué:** que el equipo (ej. Diego, Joaco) pueda preguntarle a Claude "¿qué tengo pendiente en
