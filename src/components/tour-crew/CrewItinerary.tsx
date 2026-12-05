@@ -4,6 +4,9 @@ import { useMemo, useState } from "react";
 import { CalendarPlus, ChevronDown, MapPin, Mic2 } from "lucide-react";
 import { KIND_ICON, KIND_LABEL, timeRange } from "@/components/tours/itinerary-labels";
 import { buildDays, buildIcs, isUpdatedSince, localDay, longDay, mapsUrl, nextEntry, relativeDay, type DayEntry } from "@/lib/tours/itinerary-days";
+import { CrewWeatherCard, WeatherChip } from "@/components/tour-crew/CrewWeather";
+import { useTourWeather } from "@/components/tour-crew/useTourWeather";
+import type { DayForecast } from "@/lib/tours/weather";
 import type { CrewShow, CrewTourView, ItineraryItem } from "@/types/tour-itinerary";
 
 function MapsLink({ address }: { address: string }) {
@@ -60,7 +63,7 @@ function ItemCard({ item, updated }: { item: ItineraryItem; updated: boolean }) 
   );
 }
 
-function ShowCard({ show }: { show: CrewShow }) {
+function ShowCard({ show, forecast }: { show: CrewShow; forecast: DayForecast | undefined }) {
   return (
     <li className="flex gap-3 bg-primary/5 px-3 py-3">
       <div className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-primary/15">
@@ -70,6 +73,7 @@ function ShowCard({ show }: { show: CrewShow }) {
         <p className="text-xs text-muted-foreground">
           <span className="font-medium text-foreground">{show.eventTime || "Hora por definir"}</span> · Show
           {show.status === "cotizando" && <span className="ml-2 rounded-full bg-muted px-1.5 py-0.5 text-[10px] font-medium">Por confirmar</span>}
+          {forecast && <span className="ml-2"><WeatherChip forecast={forecast} /></span>}
         </p>
         <p className="font-medium">{show.name || `${show.city ?? ""} · ${show.venue ?? ""}`}</p>
         <p className="text-muted-foreground">{[show.venue, show.city].filter(Boolean).join(", ")}</p>
@@ -124,9 +128,18 @@ export function CrewItinerary({ data }: { data: CrewTourView }) {
   const next = nextEntry(days, now);
   const past = days.filter((d) => d.day < today);
   const upcoming = days.filter((d) => d.day >= today);
+  const weather = useTourWeather(data.shows);
+  // El clima destacado es el del proximo show que ya tiene pronostico.
+  const weatherShow = data.shows.find((s) => s.date.slice(0, 10) >= today && weather.has(s.id)) ?? null;
+  const weatherCard = <CrewWeatherCard show={weatherShow} forecast={weatherShow ? weather.get(weatherShow.id) ?? null : null} tips={data.tips} today={today} />;
 
   if (days.length === 0) {
-    return <p className="rounded-xl border border-dashed p-6 text-center text-sm text-muted-foreground">El itinerario todavía no está cargado. Vuelve a mirar pronto.</p>;
+    return (
+      <div className="space-y-4">
+        <p className="rounded-xl border border-dashed p-6 text-center text-sm text-muted-foreground">El itinerario todavía no está cargado. Vuelve a mirar pronto.</p>
+        {weatherCard}
+      </div>
+    );
   }
 
   const renderDay = (d: (typeof days)[number]) => (
@@ -140,7 +153,7 @@ export function CrewItinerary({ data }: { data: CrewTourView }) {
           entry.type === "item" ? (
             <ItemCard key={entry.key} item={entry.item} updated={isUpdatedSince(entry.item.updatedAt, data.previousSeenAt)} />
           ) : (
-            <ShowCard key={entry.key} show={entry.show} />
+            <ShowCard key={entry.key} show={entry.show} forecast={weather.get(entry.show.id)} />
           )
         )}
       </ul>
@@ -161,6 +174,8 @@ export function CrewItinerary({ data }: { data: CrewTourView }) {
       ) : (
         <p className="rounded-xl border p-4 text-sm text-muted-foreground">No queda nada pendiente en el itinerario.</p>
       )}
+
+      {weatherCard}
 
       {past.length > 0 && (
         <button type="button" onClick={() => setShowPast((v) => !v)} aria-expanded={showPast} className="inline-flex cursor-pointer items-center gap-1 text-xs text-muted-foreground hover:text-foreground">

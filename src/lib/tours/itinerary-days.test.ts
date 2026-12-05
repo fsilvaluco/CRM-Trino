@@ -30,6 +30,9 @@ const show = (over: Partial<CrewShow>): CrewShow => ({
   address: null,
   eventTime: "21:00 hrs",
   status: "confirmado",
+  lat: null,
+  lng: null,
+  country: null,
   timing: [],
   setlist: [],
   ...over,
@@ -97,4 +100,56 @@ test("isWallImagePath solo acepta fotos dentro de la carpeta de la gira", () => 
   assert.equal(isWallImagePath(tour, `otra-gira/${file}.jpg`), false);
   assert.equal(isWallImagePath(tour, `${tour}/../${file}.jpg`), false);
   assert.equal(isWallImagePath(tour, `${tour}/${file}.exe`), false);
+});
+
+// ── Clima y consejos ─────────────────────────────────────────────────────
+import { dailyTip, parseForecast, pickGeocode, weatherKind, weatherTips, type DayForecast } from "./weather";
+
+const forecast = (over: Partial<DayForecast>): DayForecast => ({ day: "2026-12-12", code: 1, tMax: 20, tMin: 12, rainPct: 10, windKmh: 10, uvMax: 5, ...over });
+
+test("parseForecast lee la respuesta diaria de Open-Meteo y descarta dias incompletos", () => {
+  const parsed = parseForecast({
+    daily: {
+      time: ["2026-12-12", "2026-12-13"],
+      weather_code: [61, null],
+      temperature_2m_max: [17.6, 20],
+      temperature_2m_min: [9.4, 10],
+      precipitation_probability_max: [80, 5],
+      wind_speed_10m_max: [22.3, 9],
+      uv_index_max: [4.2, 7],
+    },
+  });
+  assert.equal(parsed.size, 1);
+  assert.deepEqual(parsed.get("2026-12-12"), { day: "2026-12-12", code: 61, tMax: 18, tMin: 9, rainPct: 80, windKmh: 22.3, uvMax: 4.2 });
+  assert.equal(parseForecast({ error: true }).size, 0);
+  assert.equal(parseForecast(null).size, 0);
+});
+
+test("weatherKind traduce los codigos WMO", () => {
+  assert.equal(weatherKind(0).kind, "despejado");
+  assert.equal(weatherKind(63).kind, "lluvia");
+  assert.equal(weatherKind(81).kind, "lluvia");
+  assert.equal(weatherKind(95).kind, "tormenta");
+});
+
+test("weatherTips avisa solo cuando el clima lo amerita", () => {
+  assert.deepEqual(weatherTips(forecast({}), "Valdivia"), []);
+  const rain = weatherTips(forecast({ code: 63, rainPct: 80 }), "Valdivia");
+  assert.equal(rain.length, 1);
+  assert.match(rain[0], /Lluvia probable en Valdivia \(80 %\)/);
+  assert.match(weatherTips(forecast({ tMax: 31, uvMax: 11 }), "Copiapó").join(" "), /hasta 31°.*UV muy alta/);
+  assert.match(weatherTips(forecast({ tMin: 3 }), null)[0], /^Noche fría, mínima de 3°/);
+  assert.equal(weatherTips(forecast({ code: 95, rainPct: 90, tMax: 30, tMin: 5, uvMax: 9, windKmh: 60 }), "X").length, 3);
+});
+
+test("pickGeocode prefiere la ciudad del pais del venue", () => {
+  const json = { results: [{ latitude: 1, longitude: 2, country: "España" }, { latitude: -39.8, longitude: -73.2, country: "Chile" }] };
+  assert.deepEqual(pickGeocode(json, "Chile"), { lat: -39.8, lng: -73.2 });
+  assert.deepEqual(pickGeocode(json, null), { lat: 1, lng: 2 });
+  assert.equal(pickGeocode({}, "Chile"), null);
+});
+
+test("dailyTip es estable para un mismo dia y cambia al dia siguiente", () => {
+  assert.equal(dailyTip("2026-12-12"), dailyTip("2026-12-12"));
+  assert.notEqual(dailyTip("2026-12-12"), dailyTip("2026-12-13"));
 });

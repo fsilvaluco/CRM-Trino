@@ -2923,8 +2923,14 @@ Problema secundario: al hacer clic en el archivo, quedaba en "Cargando archivo..
 
 **Cómo se verificó:** lint, `npm test` (79 pruebas) y build. Además, prueba de punta a punta contra la base real con dos cuentas temporales en el proyecto "Prueba 2" (una del equipo y una de gira, ya borradas junto con su gira, show y fotos): 46 comprobaciones correctas. Cubre crear entradas, personas e información útil; que la cuenta de gira entra directo a `/mi-gira`, no ve el menú y es devuelta desde `/giras`, `/eventos` y `/finances`; que las rutas del CRM le responden 403; que su itinerario no trae montos ni auspicios; que consultando Supabase directo con su token no obtiene filas de auspicios, giras, eventos, contactos, tratos ni transacciones; publicar con foto, comentar y moderar en el muro; la marca "Actualizado"; clave nueva (cierra la sesión anterior) y baja de la gira.
 
+**Etapa 2 (mismo día) — clima y consejos:**
+- En `/mi-gira`, tarjeta "Clima y consejos" con el pronóstico de la ciudad del próximo show (máxima, mínima, lluvia, viento) y la temperatura en cada show. Solo hay pronóstico para los próximos 16 días; más lejos no se muestra nada.
+- Consejos en tres capas: los del equipo (panel "Consejos" en la pestaña Itinerario, con fecha opcional; tabla `tour_tips`, migración `tour_tips` aplicada vía MCP, copia en `scripts/migrations/113_tour_tips.sql`), los automáticos según el pronóstico (lluvia, calor, frío, UV, viento, tormenta; `weatherTips` en `src/lib/tours/weather.ts`) y uno general que rota cada día.
+- El clima lo pide el NAVEGADOR de cada persona directo a Open-Meteo (gratis, sin clave), con caché de 1 hora. No se hace desde el servidor porque el servicio limita por dirección IP y la de Railway es compartida. Solo viajan las coordenadas del venue redondeadas (o el nombre de la ciudad si el venue no tiene ubicación, caso Azotea Bar de Temuco). Si el servicio falla, la tarjeta muestra solo los consejos.
+- Verificado con la prueba de punta a punta ampliada (52 comprobaciones). La respuesta de Open-Meteo se simuló con su formato documentado, porque el entorno de pruebas tenía la cuota diaria agotada: **falta ver el clima real una vez desplegado.**
+
 **Pendiente:**
-- Etapa 2: widget de clima por ciudad y fecha (Open-Meteo, con la ubicación del venue) y consejos automáticos y manuales.
+- El clima solo aparece en días de show. Los días de traslado o libres no tienen ciudad asociada.
 - Etapa 3: aviso por correo o push cuando cambia el itinerario.
 - Alguien del equipo que viaja pero no ve Eventos entra por `/mi-gira` escribiendo la dirección: falta un acceso en el menú.
 - Las fotos de una publicación borrada se eliminan; si se borra la gira completa, sus fotos quedan en el bucket.

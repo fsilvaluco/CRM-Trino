@@ -9,6 +9,7 @@ import { useConfirm } from "@/components/shared/ConfirmProvider";
 import { ItineraryItemDialog } from "@/components/tours/ItineraryItemDialog";
 import { TourPeoplePanel } from "@/components/tours/TourPeoplePanel";
 import { TourInfoPanel } from "@/components/tours/TourInfoPanel";
+import { TourTipsPanel } from "@/components/tours/TourTipsPanel";
 import { KIND_ICON, KIND_LABEL, apiJson, timeRange } from "@/components/tours/itinerary-labels";
 import { localDay, longDay } from "@/lib/tours/itinerary-days";
 import type { ItineraryItem, TourItineraryAdmin } from "@/types/tour-itinerary";
@@ -152,6 +153,7 @@ export function TourItineraryTab({ tourId, tourStart }: { tourId: string; tourSt
 
       <TourPeoplePanel tourId={tourId} people={people} canEdit={canEdit} onChanged={load} />
       <TourInfoPanel tourId={tourId} info={data.info} canEdit={canEdit} onChanged={load} />
+      <TourTipsPanel tourId={tourId} tips={data.tips} canEdit={canEdit} onChanged={load} />
 
       {editing && (
         <ItineraryItemDialog

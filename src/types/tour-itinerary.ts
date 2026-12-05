@@ -83,8 +83,19 @@ export interface CrewShow {
   address: string | null;
   eventTime: string | null;
   status: string;
+  /** Ubicacion aproximada del venue (2 decimales) para pedir el clima. null si el venue no la tiene. */
+  lat: number | null;
+  lng: number | null;
+  country: string | null;
   timing: ShowTimingRow[];
   setlist: string[];
+}
+
+/** Consejo escrito por el equipo. Sin dia vale para toda la gira. */
+export interface TourTip {
+  id: string;
+  day: string | null;
+  body: string;
 }
 
 /** Lo que edita el equipo en la pestaña Itinerario de la gira. */
@@ -92,6 +103,7 @@ export interface TourItineraryAdmin {
   items: ItineraryItem[];
   info: TourInfoItem[];
   people: TourPerson[];
+  tips: TourTip[];
   shows: { id: string; date: string; city: string | null; venue: string | null }[];
   canEdit: boolean;
 }
@@ -103,6 +115,7 @@ export interface CrewTourView {
   items: ItineraryItem[];
   shows: CrewShow[];
   info: TourInfoItem[];
+  tips: TourTip[];
   people: { userId: string; name: string; roleLabel: string | null }[];
   /** Ultima visita ANTERIOR a esta carga: lo editado despues se marca como actualizado. */
   previousSeenAt: string | null;

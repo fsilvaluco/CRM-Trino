@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { requireTourAccess } from "@/lib/tours/access";
 import { createAdminClient } from "@/lib/supabase-admin";
 import { namesByUserId } from "@/lib/tours/crew-access";
-import { mapInfoItem, mapItineraryItem, parseItineraryItem } from "@/lib/tours/itinerary";
+import { mapInfoItem, mapItineraryItem, mapTip, parseItineraryItem } from "@/lib/tours/itinerary";
 import { dbErrorResponse } from "@/lib/api-errors";
 import type { TourItineraryAdmin, TourPerson } from "@/types/tour-itinerary";
 
@@ -18,11 +18,12 @@ export async function GET(_request: NextRequest, { params }: Ctx) {
   if (error) return error;
   const admin = createAdminClient();
 
-  const [itemsRes, infoRes, membersRes, showsRes] = await Promise.all([
+  const [itemsRes, infoRes, membersRes, showsRes, tipsRes] = await Promise.all([
     admin.from("tour_itinerary_items").select("*").eq("tour_id", id).order("day").order("start_time", { nullsFirst: true }),
     admin.from("tour_info_items").select("*").eq("tour_id", id).order("position").order("created_at"),
     admin.from("tour_members").select("id, user_id, role_label, last_seen_at, created_at").eq("tour_id", id).order("created_at"),
     admin.from("shows").select("id, date, city, venue").eq("tour_id", id).neq("status", "cancelado").order("date"),
+    admin.from("tour_tips").select("id, day, body").eq("tour_id", id).order("day", { nullsFirst: true }).order("created_at"),
   ]);
   if (itemsRes.error) return dbErrorResponse("giras/itinerario:GET", itemsRes.error);
 
@@ -49,6 +50,7 @@ export async function GET(_request: NextRequest, { params }: Ctx) {
     items: (itemsRes.data ?? []).map(mapItineraryItem),
     info: (infoRes.data ?? []).map(mapInfoItem),
     people,
+    tips: (tipsRes.data ?? []).map(mapTip),
     shows: (showsRes.data ?? []).map((s) => ({ id: s.id, date: s.date, city: s.city ?? null, venue: s.venue ?? null })),
     canEdit: access.canEdit,
   };

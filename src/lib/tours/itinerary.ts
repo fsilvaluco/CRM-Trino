@@ -6,6 +6,7 @@ import {
   type ItineraryKind,
   type TourInfoItem,
   type TourInfoKind,
+  type TourTip,
 } from "@/types/tour-itinerary";
 
 // Logica de servidor del itinerario: validar lo que llega del formulario y
@@ -124,7 +125,19 @@ export function mapItineraryItem(r: any): ItineraryItem {
 export function mapInfoItem(r: any): TourInfoItem {
   return { id: r.id, kind: r.kind, title: r.title, detail: r.detail ?? null, phone: r.phone ?? null, url: r.url ?? null };
 }
+export function mapTip(r: any): TourTip {
+  return { id: r.id, day: r.day ?? null, body: r.body };
+}
 /* eslint-enable @typescript-eslint/no-explicit-any */
+
+export function parseTip(body: Record<string, unknown>): Parsed {
+  const text = optionalText(body.body, 400);
+  if (!text) return { update: null, error: "Escribe el consejo" };
+  if (body.day !== null && body.day !== undefined && body.day !== "" && !isValidDay(body.day)) {
+    return { update: null, error: "La fecha no es válida" };
+  }
+  return { update: { body: text, day: body.day || null }, error: null };
+}
 
 // Sin 0/O, 1/l/I: la clave se dicta o se manda por mensaje.
 const PASSWORD_ALPHABET = "abcdefghijkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789";
