@@ -2900,3 +2900,32 @@ Problema secundario: al hacer clic en el archivo, quedaba en "Cargando archivo..
 - Etapa 2: enlaces individuales por periodista (saber quién escuchó y poder revocar uno), contraseña opcional.
 - Permisos: hoy cualquier miembro con acceso al proyecto puede crear/editar (igual que Smartlinks); no hay módulo propio en la matriz de roles.
 - Una subida abandonada a medias (se cierra la pestaña antes de guardar) deja archivos sin fila en el bucket; falta un barrido de carpetas huérfanas.
+
+---
+
+## 5 dic 2026 — Giras: itinerario, personas que viajan y muro (etapa 1)
+
+**Qué es:** el timing general de la gira (traslados, alojamientos, comidas, días libres) más una vista para quien viaja, sin venta, auspicios ni presupuesto. Pedido por Francisco para darle acceso a músicos y equipo de gira con usuario y clave.
+
+**Para el equipo — pestaña "Itinerario" en `/giras/[id]`:**
+- Entradas día por día (tipo, hora, lugar, dirección, notas y, opcional, "aplica a" para personas puntuales). Los días de show aparecen solos y su horario sale del timing del evento: no se carga dos veces.
+- "Quiénes viajan": se agrega a alguien con correo y nombre. Si el correo no tenía cuenta se crea una y la clave se muestra UNA vez para copiarla; se puede generar una nueva después. Sacar a alguien le corta el acceso.
+- "Información útil": contactos de producción, alojamientos, documentos (con teléfono y enlace).
+- "Ver como viajero" abre la vista previa.
+
+**Para quien viaja — `/mi-gira`:** pensada para el teléfono, sin menú del CRM. Pestañas Itinerario (tarjeta "Lo que viene", días pasados plegados, marca "Actualizado" en lo editado desde su última visita, dirección que abre Maps, "Agregar a mi calendario", horario y setlist de cada show), Muro (publicaciones con foto y comentarios, solo entre quienes van en la gira y quien la edita) e Info.
+
+**Decisión de seguridad (importante):** las cuentas de quienes solo viajan NO entran a `organization_members`. Todo el RLS de la app filtra por organización, así que esa cuenta no puede leer auspicios, eventos ni finanzas aunque llame a Supabase directo. Su único acceso es la fila en `tour_members`. `AppShell` detecta la cuenta sin organización (confirmándolo con `/api/mi-gira`) y la manda a `/mi-gira` desde cualquier otra pantalla. El cambio de clave desde la gira solo aplica a esas cuentas, nunca a alguien del equipo.
+
+**Base de datos (migración aplicada vía MCP: `tour_itinerary_members_wall`; copia en `scripts/migrations/112_tour_itinerary.sql`):** `tour_members`, `tour_itinerary_items`, `tour_info_items`, `tour_posts`, `tour_post_comments` y bucket privado `tour-wall` (8 MB, solo imágenes). Las tablas tienen RLS activado, sin policies y sin permisos para `anon`/`authenticated`: solo se leen con el service role desde las rutas, después de validar el acceso (`src/lib/tours/access.ts` para el equipo, `src/lib/tours/crew-access.ts` para quien viaja).
+
+**Código:** API en `src/app/api/giras/[id]/itinerario/**`, `src/app/api/giras/[id]/personas/**` y `src/app/api/mi-gira/**`. Pantallas en `src/components/tours/TourItineraryTab.tsx` (y paneles) y `src/components/tour-crew/`. Lógica pura con pruebas en `src/lib/tours/itinerary-days.ts`.
+
+**Cómo se verificó:** lint, `npm test` (79 pruebas) y build. Las pantallas se recorrieron en Chromium con respuestas simuladas. Las tablas nuevas rechazan la llave pública y todas las rutas nuevas responden 401 sin sesión. **No se probó con una cuenta real de gira contra la base** (crear usuarios de prueba en producción quedó fuera): la primera persona que se agregue sirve de prueba.
+
+**Pendiente:**
+- Etapa 2: widget de clima por ciudad y fecha (Open-Meteo, con la ubicación del venue) y consejos automáticos y manuales.
+- Etapa 3: aviso por correo o push cuando cambia el itinerario.
+- Alguien del equipo que viaja pero no ve Eventos entra por `/mi-gira` escribiendo la dirección: falta un acceso en el menú.
+- Las fotos de una publicación borrada se eliminan; si se borra la gira completa, sus fotos quedan en el bucket.
+- La marca "Actualizado" no cubre cambios en el timing del evento (esa tabla no guarda fecha de edición).

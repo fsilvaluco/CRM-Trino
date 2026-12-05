@@ -87,6 +87,11 @@ npm run mcp          # Iniciar servidor MCP (para Claude Desktop/Web)
 | `/api/preescuchas` | GET, POST | Preescuchas del proyecto: enlace privado para oir un lanzamiento antes de que salga (max. 30 dias, solo MP3) |
 | `/api/preescuchas/[id]` | PUT, DELETE | Editar o eliminar una preescucha (borra sus archivos) |
 | `/api/cron/purge-preescuchas` | POST | Cron diario: borra los archivos de las preescuchas vencidas |
+| `/api/giras/[id]/itinerario` | GET, POST | Itinerario de la gira para el equipo: entradas, personas que viajan e informacion util (`[itemId]` e `info/[infoId]`: PATCH, DELETE) |
+| `/api/giras/[id]/personas` | POST | Sumar una persona a la gira; crea su cuenta de solo gira y devuelve la clave una vez (`[memberId]`: PATCH, DELETE; `[memberId]/clave`: POST) |
+| `/api/mi-gira` | GET | Giras en las que viaja la persona conectada (vista del viajero, `/mi-gira`) |
+| `/api/mi-gira/[id]` | GET | Itinerario, shows con timing y setlist, informacion util y personas. Sin montos, venta ni auspicios |
+| `/api/mi-gira/[id]/muro` | GET, POST | Muro interno de la gira: publicaciones con foto y comentarios (`upload-url`, `[postId]`, `[postId]/comentarios`) |
 
 ## Configuracion del negocio
 
@@ -106,6 +111,7 @@ El archivo en `public/crm-config.json` es la copia por defecto (template).
 - **Forms**: react-hook-form + zod
 - **Drag & drop**: @dnd-kit (NO react-beautiful-dnd)
 - **Estilos**: Tailwind CSS v4 (config via CSS, no tailwind.config.ts)
+- **Cuentas de gira**: quien solo viaja en una gira tiene cuenta SIN organizacion (solo fila en `tour_members`) y solo ve `/mi-gira`. Nunca agregarla a `organization_members` ni devolverle datos fuera de `/api/mi-gira/**`. Las tablas `tour_members`, `tour_itinerary_items`, `tour_info_items`, `tour_posts` y `tour_post_comments` no tienen policies: se leen con el service role despues de validar con `requireTourAccess` o `requireTourViewer`
 
 ## Modos de IA
 
