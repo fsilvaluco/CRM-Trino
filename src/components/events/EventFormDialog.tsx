@@ -306,6 +306,10 @@ export function EventFormDialog({
                 <MoneyInput id="show-expenses" value={expenses} onChange={setExpenses} />
               </div>
             </div>
+            <p className="text-xs text-muted-foreground">
+              Si el evento tiene planilla de costos o tramos de entradas, Egresos y Entradas se calculan solos
+              desde ahí y lo que escribas aquí no los cambia.
+            </p>
           </div>
 
           <div className="space-y-2">

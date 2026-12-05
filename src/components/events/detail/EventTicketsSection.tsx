@@ -4,6 +4,7 @@ import { useRef } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Checkbox } from "@/components/ui/checkbox";
 import { SortableList } from "@/components/events/SortableList";
 import { MoneyInput } from "@/components/shared/MoneyInput";
 import { Clock, Loader2, Plus, RefreshCw, Ticket, Trash2, Upload } from "lucide-react";
@@ -24,14 +25,19 @@ export function EventTicketsSection({
   ticketSalesUrl,
   setTicketSalesUrl,
   canEditCosts,
+  costSheetClosed,
 }: {
   event: EventDetail;
   state: TicketsSectionState;
   ticketSalesUrl: string;
   setTicketSalesUrl: (value: string) => void;
   canEditCosts: boolean;
+  costSheetClosed: boolean;
 }) {
-  const { ticketTiers, breakdown: ticketBreakdown, updatedAt: ticketsUpdatedAt } = state;
+  const { ticketTiers, updatedAt: ticketsUpdatedAt } = state;
+  // Totales en plata: los calcula la base (migración 114) y corresponden a
+  // lo último guardado. null si el rol no puede ver costos.
+  const ticketBreakdown = event.ticketBreakdown ?? null;
   const fileInputRef = useRef<HTMLInputElement>(null);
   return (
     <Card data-section="tickets">
@@ -185,6 +191,18 @@ export function EventTicketsSection({
                     onChange={(e) => updateTier({ statusLabel: e.target.value || null })}
                     className="h-7 text-xs w-16 sm:w-28 shrink-0"
                   />
+                  {canEditCosts && (
+                    <label
+                      className="flex items-center gap-1 text-[11px] text-muted-foreground shrink-0 cursor-pointer"
+                      title="Este tramo suma su monto completo al ingreso: no se le descuenta IVA, comisión, SCD ni el reparto con el venue (ej. ventas internas)"
+                    >
+                      <Checkbox
+                        checked={tier.sinDescuentos}
+                        onCheckedChange={(checked) => updateTier({ sinDescuentos: checked === true })}
+                      />
+                      Sin descuentos
+                    </label>
+                  )}
                   <button aria-label={tier.label ? `Eliminar entrada ${tier.label}` : "Eliminar entrada"}
                     onClick={() => state.edit((prev) => prev.filter((t) => t.id !== tier.id))}
                     className="text-muted-foreground hover:text-destructive cursor-pointer p-1 shrink-0"
@@ -237,26 +255,23 @@ export function EventTicketsSection({
 
 
         {ticketTiers.length > 0 && canEditCosts && (
-          <TicketDiscountsPanel event={event} state={state} />
+          <TicketDiscountsPanel event={event} state={state} costSheetClosed={costSheetClosed} />
         )}
 
         {ticketTiers.length > 0 && (
-          <div className="flex items-center justify-between border-t pt-2">
+          <div className="border-t pt-2">
             <p className="text-sm text-muted-foreground">
-              {ticketTiers.reduce((sum, t) => sum + t.quantitySold, 0)} entradas vendidas · Total:{" "}
-              <span className="font-semibold text-foreground">
-                {formatCents(ticketBreakdown.bruto)}
-              </span>
-              {ticketBreakdown.hasDescuentos && (
+              {ticketTiers.reduce((sum, t) => sum + t.quantitySold, 0)} entradas vendidas
+              {ticketBreakdown && (
                 <>
-                  {" "}· Neto a {event.projectName || "proyecto"}:{" "}
-                  <span className="font-semibold text-foreground">{formatCents(ticketBreakdown.montoProyecto)}</span>
+                  {" "}· Total:{" "}
+                  <span className="font-semibold text-foreground">{formatCents(ticketBreakdown.bruto)}</span>
+                  {" "}· Entradas del evento ({event.projectName || "proyecto"}):{" "}
+                  <span className="font-semibold text-foreground">{formatCents(event.ticketIncome)}</span>
+                  {ticketBreakdown.override != null && !costSheetClosed && " (fijado a mano)"}
                 </>
               )}
             </p>
-            <Button size="sm" variant="ghost" className="h-7 text-xs cursor-pointer no-print" onClick={state.applyToIncome}>
-              Usar como Entradas del evento
-            </Button>
           </div>
         )}
       </CardContent>

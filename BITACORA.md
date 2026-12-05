@@ -2951,3 +2951,55 @@ Problema secundario: al hacer clic en el archivo, quedaba en "Cargando archivo..
 - No se cambió el layout a scroll de documento: habría que rehacer el shell y aun así no cubriría la PWA en iOS.
 - No se activa sobre filas reordenables ni tarjetas de kanban (dnd-kit, `aria-roledescription`), campos de texto, cajas con scroll propio que no estén arriba, gestos horizontales ni modales (van en un portal fuera de `<main>`). Para excluir otra zona: atributo `data-no-pull-refresh`.
 - Probado con Chromium emulando un Pixel 7 con eventos táctiles. Falta probar en teléfonos reales (Android Chrome, PWA instalada, iOS Safari).
+
+---
+
+## 5 dic 2026 — Totales del evento automáticos (egresos e ingreso por entradas)
+
+**El problema:** `shows.expenses` y `shows.ticket_income` solo cambiaban al apretar "Usar como Egresos / Entradas del evento". Si después se agregaba, editaba o borraba un gasto o un tramo (o se aprobaba un gasto reportado, o llegaba un sync de la ticketera), la utilidad quedaba descuadrada. Además, "aplicar" en entradas pisaba ajustes hechos a mano (caso Chocolate, tramo VENTAS INTERNAS).
+
+**Arquitectura: calcula la base, no la API ni el front.** Migración aplicada vía MCP: `event_totals_auto` (copia en `scripts/migrations/114_event_totals_auto.sql`).
+- `event_ticket_income_calc(show_id, iva, comisión, scd, base_scd, split)`: la ÚNICA copia de la fórmula. IVA extraído del bruto (`bruto - bruto/(1+iva%)`), comisión como % del bruto, SCD como % del bruto o del neto sin IVA, y después el % del proyecto. Los tramos `sin_descuentos` entran completos, fuera de la fórmula.
+- `event_ticket_income_breakdown(show_id)`: el desglose que muestra la UI (lo lee `GET /api/eventos/[id]` → `ticketBreakdown`, vía `src/lib/event-totals.ts`). El front ya no calcula nada.
+- Trigger `event_cost_items_recalc_show` y `event_ticket_tiers_recalc_show` (insert/update/delete): recalculan el evento. Cubren la app, la aprobación de gastos reportados, imports, duplicar evento, el sync externo de la ticketera y cualquier SQL a mano.
+- Trigger `shows_totals_guard` (BEFORE UPDATE en `shows`): recalcula cuando cambian los %, la base del SCD, el override o el cierre. Escribir `expenses`/`ticket_income` a mano en un evento con ítems/tramos no tiene efecto: manda el cálculo.
+- **Caja cerrada:** con `cost_sheet_closed_at` no null ningún trigger recalcula. Al reabrir, se recalcula solo.
+- **Sin ítems / sin tramos el campo queda libre:** hay 14 eventos abiertos con ingreso por entradas escrito a mano y sin tramos (eventos antiguos o importados); no se tocaron. En cuanto se les carga un tramo o un ítem, pasa a mandar la base.
+
+**Columnas nuevas:**
+- `event_ticket_tiers.sin_descuentos` (boolean, default false): checkbox "Sin descuentos" en cada tramo (solo lo ve y lo cambia quien puede editar costos). "Sincronizar" con la ticketera conserva estos tramos en vez de borrarlos.
+- `shows.ticket_income_override` (integer, centavos) + `ticket_income_override_note`: "Fijar monto a mano" en Venta de entradas. Mientras tenga valor manda sobre el cálculo; la UI muestra "Monto fijado a mano", el motivo, lo que daría el automático y el botón "Volver al automático".
+- `shows.ticket_scd_base` (`bruto` | `neto`, default `bruto`): selector "SCD se cobra sobre". Club Chocolate lo cobra sobre el neto: 5% sobre neto equivale al 4,2017% sobre bruto que se usó para cuadrar.
+
+**UI:** se quitaron los botones "Usar como Egresos del evento" y "Usar como Entradas del evento". Los % de descuento ahora se guardan con "Guardar entradas" (antes solo se guardaban al apretar "aplicar"). El desglose muestra lo último guardado y avisa si hay cambios sin guardar. Con la caja cerrada se muestra el monto firmado y, si difiere, lo que daría el cálculo de hoy.
+
+**Prueba (SQL sobre "EVENTO PRUEBA", proyecto Prueba 2; quedó como estaba):** agregar / editar / borrar gasto; escribir `expenses` a mano (se ignora); agregar tramo; IVA 19 + SCD 5 + split 80 (sobre bruto y sobre neto); tramo sin descuentos; editar vendidas; override y volver al automático; con caja cerrada borrar gasto, borrar tramo y cambiar split (nada se mueve); reabrir (recalcula); borrar el último tramo (ingreso 0). Los 15 pasos dieron el valor esperado. La pantalla no se probó en navegador en esta sesión (solo `tsc` y `eslint`).
+
+**Migración de datos (eventos con caja abierta, recalculados):**
+
+| Evento | Campo | Antes | Ahora |
+|---|---|---|---|
+| GAMUZA EN TEMUCO - LA PERRERA (2025) | Entradas | $286.930 | $287.700 |
+| GAMUZA EN OSORNO - TABERNA PIRATA (2025) | Entradas | $33.750 | $37.500 |
+| GAMUZA EN LA SERENA - EL NUEVO PEREGRINO (2025) | Entradas | $101.970 | $112.500 |
+| Valdivia - Gira Nacional | Entradas | $260.806 | $269.800 |
+| Concepción - Gira Nacional | Entradas | $170.100 | $233.100 |
+| La Serena - Gira Nacional | Entradas | $117.594 | $124.602 |
+| Valparaíso - Gira Nacional | Entradas | $302.000 | $347.000 |
+| EVENTO PRUEBA (Prueba 2) | Egresos | $0 | $14.920 |
+
+Ninguno de esos eventos tiene % de descuento configurado, así que "Ahora" es el bruto de sus tramos. Los tres de 2025 tenían un monto menor al bruto y sin fecha de actualización de tramos: si era un ajuste a mano (p. ej. Osorno = 90% del bruto), hay que ponerles el % o fijar el monto a mano con el valor de "Antes".
+
+**Eventos cerrados con diferencia (NO se tocaron):**
+
+| Evento | Campo | Guardado (firmado) | Calculado hoy |
+|---|---|---|---|
+| Evento Plaza Maipú (Los Últimos Románticos) | Egresos | $113.300 | $148.698 (7 ítems) |
+| ¿Qué te cuesta? Tour - Chocolate (Gamuza) | Entradas | $1.714.915,53 | $1.715.402,97 |
+
+Chocolate: se marcó VENTAS INTERNAS como `sin_descuentos`; sus totales siguen igual (entradas $1.714.915,53, egresos $1.346.723). La diferencia de $487 contra el cálculo es el cierre del club; si algún día se reabre esa caja, hay que fijar el monto a mano antes de volver a cerrarla. Plaza Maipú solo se corrige reabriendo la caja (se pierden las firmas).
+
+**Pendiente / ojo:**
+- `expenses` y `ticket_income` son `integer` en centavos: tope de ~$21,4 millones de pesos por evento. Si un evento lo supera, el trigger falla y no deja guardar el tramo o el gasto. El mayor hoy es $2,6 millones. Habría que pasar las columnas a `bigint` antes de un show grande.
+- El sync externo de la ticketera (`tickets_updated_source = 'portaldisc'`) no vive en este repo. Si reemplaza todos los tramos por SQL, borraría un tramo "sin descuentos" cargado a mano: conviene revisarlo.
+- El formulario "Editar evento" sigue mostrando Entradas y Egresos; ahora solo tienen efecto en eventos sin tramos / sin planilla (se agregó una nota).

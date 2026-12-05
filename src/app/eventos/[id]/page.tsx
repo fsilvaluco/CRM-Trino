@@ -90,7 +90,7 @@ export default function EventDetailPage() {
   const timing = useTimingSection({ id, dirtyRef, reload });
   const contacts = useContactsSection({ id, dirtyRef, reload });
   const details = useDetailsSection({ eventApiUrl, dirtyRef });
-  const tickets = useTicketsSection({ id, eventApiUrl, ticketSalesUrl: details.ticketSalesUrl, dirtyRef, reload });
+  const tickets = useTicketsSection({ id, eventApiUrl, ticketSalesUrl: details.ticketSalesUrl, canEditCosts: event?.canEditCosts !== false, dirtyRef, reload });
   const costs = useCostsSection({ id, eventApiUrl, dirtyRef, reload });
   const costClosing = useCostClosing({ id, event, costsDirty: costs.dirty, reload });
   const costSubmissions = useCostSubmissions({ id, reload });
@@ -347,6 +347,7 @@ export default function EventDetailPage() {
         ticketSalesUrl={details.ticketSalesUrl}
         setTicketSalesUrl={details.setTicketSalesUrl}
         canEditCosts={canEditCosts}
+        costSheetClosed={costSheetClosed}
       />
 
       {/* Costos -- Card completa oculta para roles restringidos (artist/staff),

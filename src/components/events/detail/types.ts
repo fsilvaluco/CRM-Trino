@@ -1,4 +1,4 @@
-import type { LiveShow, SetlistItem, CostItem, TimingItem, TicketTier, EventContact } from "@/types/shows";
+import type { LiveShow, SetlistItem, CostItem, TimingItem, TicketTier, TicketBreakdown, EventContact } from "@/types/shows";
 import type { ApprovalData } from "@/components/events/ApprovalCard";
 
 // Vía por la que se actualizaron por última vez los tramos de venta
@@ -6,7 +6,7 @@ import type { ApprovalData } from "@/components/events/ApprovalCard";
 // vienen de un pantallazo leído con IA, del link de la ticketera, o a mano.
 export type TicketsSource = "pantallazo" | "link" | "manual";
 
-export type EventDetail = LiveShow & { setlist: SetlistItem[]; costItems: CostItem[]; timing: TimingItem[]; ticketTiers: TicketTier[]; eventContacts: EventContact[]; canViewCosts?: boolean; canEditCosts?: boolean };
+export type EventDetail = LiveShow & { setlist: SetlistItem[]; costItems: CostItem[]; timing: TimingItem[]; ticketTiers: TicketTier[]; ticketBreakdown?: TicketBreakdown | null; eventContacts: EventContact[]; canViewCosts?: boolean; canEditCosts?: boolean };
 
 export interface CostSubmission {
   id: string;
