@@ -3037,3 +3037,38 @@ Chocolate: se marcó VENTAS INTERNAS como `sin_descuentos`; sus totales siguen i
 - En "EVENTO PRUEBA": fee de $30 millones, tramo de 2 entradas a $25 millones y gasto de $40 millones; los totales se calcularon bien y se borraron los datos de prueba.
 
 **Siguen como `integer`:** `event_cost_submissions.amount` (gasto reportado, antes de aprobarse), `km_rate`, y las tablas de finanzas (`transactions`, préstamos, facturación). Un gasto reportado sobre $21,4 millones fallaría al reportarse.
+
+---
+
+## 5 dic 2026 — Giras: itinerario, personas que viajan y muro (etapa 1)
+
+**Qué es:** el timing general de la gira (traslados, alojamientos, comidas, días libres) más una vista para quien viaja, sin venta, auspicios ni presupuesto. Pedido por Francisco para darle acceso a músicos y equipo de gira con usuario y clave.
+
+**Para el equipo — pestaña "Itinerario" en `/giras/[id]`:**
+- Entradas día por día (tipo, hora, lugar, dirección, notas y, opcional, "aplica a" para personas puntuales). Los días de show aparecen solos y su horario sale del timing del evento: no se carga dos veces.
+- "Quiénes viajan": se agrega a alguien con correo y nombre. Si el correo no tenía cuenta se crea una y la clave se muestra UNA vez para copiarla; se puede generar una nueva después. Sacar a alguien le corta el acceso.
+- "Información útil": contactos de producción, alojamientos, documentos (con teléfono y enlace).
+- "Ver como viajero" abre la vista previa.
+
+**Para quien viaja — `/mi-gira`:** pensada para el teléfono, sin menú del CRM. Pestañas Itinerario (tarjeta "Lo que viene", días pasados plegados, marca "Actualizado" en lo editado desde su última visita, dirección que abre Maps, "Agregar a mi calendario", horario y setlist de cada show), Muro (publicaciones con foto y comentarios, solo entre quienes van en la gira y quien la edita) e Info.
+
+**Decisión de seguridad (importante):** las cuentas de quienes solo viajan NO entran a `organization_members`. Todo el RLS de la app filtra por organización, así que esa cuenta no puede leer auspicios, eventos ni finanzas aunque llame a Supabase directo. Su único acceso es la fila en `tour_members`. `AppShell` detecta la cuenta sin organización (confirmándolo con `/api/mi-gira`) y la manda a `/mi-gira` desde cualquier otra pantalla. El cambio de clave desde la gira solo aplica a esas cuentas, nunca a alguien del equipo.
+
+**Base de datos (migración aplicada vía MCP: `tour_itinerary_members_wall`; copia en `scripts/migrations/117_tour_itinerary.sql`):** `tour_members`, `tour_itinerary_items`, `tour_info_items`, `tour_posts`, `tour_post_comments` y bucket privado `tour-wall` (8 MB, solo imágenes). Las tablas tienen RLS activado, sin policies y sin permisos para `anon`/`authenticated`: solo se leen con el service role desde las rutas, después de validar el acceso (`src/lib/tours/access.ts` para el equipo, `src/lib/tours/crew-access.ts` para quien viaja).
+
+**Código:** API en `src/app/api/giras/[id]/itinerario/**`, `src/app/api/giras/[id]/personas/**` y `src/app/api/mi-gira/**`. Pantallas en `src/components/tours/TourItineraryTab.tsx` (y paneles) y `src/components/tour-crew/`. Lógica pura con pruebas en `src/lib/tours/itinerary-days.ts`.
+
+**Cómo se verificó:** lint, `npm test` (79 pruebas) y build. Además, prueba de punta a punta contra la base real con dos cuentas temporales en el proyecto "Prueba 2" (una del equipo y una de gira, ya borradas junto con su gira, show y fotos): 46 comprobaciones correctas. Cubre crear entradas, personas e información útil; que la cuenta de gira entra directo a `/mi-gira`, no ve el menú y es devuelta desde `/giras`, `/eventos` y `/finances`; que las rutas del CRM le responden 403; que su itinerario no trae montos ni auspicios; que consultando Supabase directo con su token no obtiene filas de auspicios, giras, eventos, contactos, tratos ni transacciones; publicar con foto, comentar y moderar en el muro; la marca "Actualizado"; clave nueva (cierra la sesión anterior) y baja de la gira.
+
+**Etapa 2 (mismo día) — clima y consejos:**
+- En `/mi-gira`, tarjeta "Clima y consejos" con el pronóstico de la ciudad del próximo show (máxima, mínima, lluvia, viento) y la temperatura en cada show. Solo hay pronóstico para los próximos 16 días; más lejos no se muestra nada.
+- Consejos en tres capas: los del equipo (panel "Consejos" en la pestaña Itinerario, con fecha opcional; tabla `tour_tips`, migración `tour_tips` aplicada vía MCP, copia en `scripts/migrations/118_tour_tips.sql`), los automáticos según el pronóstico (lluvia, calor, frío, UV, viento, tormenta; `weatherTips` en `src/lib/tours/weather.ts`) y uno general que rota cada día.
+- El clima lo pide el NAVEGADOR de cada persona directo a Open-Meteo (gratis, sin clave), con caché de 1 hora. No se hace desde el servidor porque el servicio limita por dirección IP y la de Railway es compartida. Solo viajan las coordenadas del venue redondeadas (o el nombre de la ciudad si el venue no tiene ubicación, caso Azotea Bar de Temuco). Si el servicio falla, la tarjeta muestra solo los consejos.
+- Verificado con la prueba de punta a punta ampliada (52 comprobaciones). La respuesta de Open-Meteo se simuló con su formato documentado, porque el entorno de pruebas tenía la cuota diaria agotada: **falta ver el clima real una vez desplegado.**
+
+**Pendiente:**
+- El clima solo aparece en días de show. Los días de traslado o libres no tienen ciudad asociada.
+- Etapa 3: aviso por correo o push cuando cambia el itinerario.
+- Alguien del equipo que viaja pero no ve Eventos entra por `/mi-gira` escribiendo la dirección: falta un acceso en el menú.
+- Las fotos de una publicación borrada se eliminan; si se borra la gira completa, sus fotos quedan en el bucket.
+- La marca "Actualizado" no cubre cambios en el timing del evento (esa tabla no guarda fecha de edición).

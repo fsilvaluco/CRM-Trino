@@ -26,9 +26,14 @@ const PUBLIC_PATHS = ["/login", "/auth/activate", "/forgot-password", "/reset-pa
 // prensa sin cuenta para oir un lanzamiento antes de que salga.
 const PUBLIC_PREFIXES = ["/rate/", "/embed/", "/e/", "/d/", "/s/", "/firmar/", "/escucha/"];
 const GUEST_ONLY_PATHS = ["/login", "/forgot-password"];
+// "/mi-gira" es la vista del viajero (itinerario de gira): exige sesion, pero
+// se muestra sin el menu del CRM. Las cuentas que solo existen para una gira
+// (sin organizacion) viven ahi: si abren cualquier otra pantalla se las
+// devuelve a /mi-gira.
+const CREW_HOME = "/mi-gira";
 
 export function AppShell({ children }: { children: React.ReactNode }) {
-  const { user, loading } = useAuth();
+  const { user, loading, orgRole } = useAuth();
   const pathname = usePathname();
   const router = useRouter();
   const isPublic = PUBLIC_PATHS.includes(pathname) || PUBLIC_PREFIXES.some((p) => pathname.startsWith(p));
@@ -38,6 +43,30 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   // es "publica" en el sentido de las demas (login, etc.), porque su
   // contenido depende de si hay usuario o no.
   const isLandingRoot = pathname === "/";
+  const isCrewView = pathname === CREW_HOME || pathname.startsWith(`${CREW_HOME}/`);
+
+  // Cuenta solo de gira = con sesion y sin organizacion. `orgRole` puede
+  // venir null por un error pasajero, asi que se confirma con el servidor
+  // antes de sacar a alguien del CRM. null = todavia no se sabe.
+  const [crewCheck, setCrewCheck] = useState<{ userId: string; crewOnly: boolean } | null>(null);
+  const needsCrewCheck = Boolean(user) && !loading && orgRole === null && !isPublic;
+  const crewOnly = user && crewCheck?.userId === user.id ? crewCheck.crewOnly : null;
+
+  useEffect(() => {
+    if (!needsCrewCheck || !user || crewCheck?.userId === user.id) return;
+    let cancelled = false;
+    fetch("/api/mi-gira", { cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => !cancelled && setCrewCheck({ userId: user.id, crewOnly: Boolean(d?.crewOnly) }))
+      .catch(() => !cancelled && setCrewCheck({ userId: user.id, crewOnly: false }));
+    return () => {
+      cancelled = true;
+    };
+  }, [needsCrewCheck, user, crewCheck]);
+
+  useEffect(() => {
+    if (needsCrewCheck && crewOnly && !isCrewView) router.replace(CREW_HOME);
+  }, [needsCrewCheck, crewOnly, isCrewView, router]);
 
   const [sidebarCollapsed, setSidebarCollapsed] = useState(() => {
     if (typeof window === "undefined") return false;
@@ -87,12 +116,12 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   // etc.) no se toca, porque esas usan su propio min-h-screen sin este
   // shell.
   useEffect(() => {
-    if (isPublic || (isLandingRoot && !user)) return;
+    if (isPublic || isCrewView || (isLandingRoot && !user)) return;
     document.body.style.overflow = "hidden";
     return () => {
       document.body.style.overflow = "";
     };
-  }, [isPublic, isLandingRoot, user]);
+  }, [isPublic, isCrewView, isLandingRoot, user]);
 
   // Página pública (login), o la raíz sin sesión (landing): solo renderiza
   // el children sin chrome.
@@ -111,6 +140,19 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   // No autenticado: no renderiza nada (el useEffect redirige)
   if (!user) return null;
+
+  // Vista del viajero: trae su propio marco (CrewShell), sin sidebar.
+  if (isCrewView) return <>{children}</>;
+
+  // Sin organizacion y todavia sin confirmar (o confirmada como cuenta de
+  // gira y redirigiendo): no se pinta el CRM ni por un instante.
+  if (needsCrewCheck && crewOnly !== false) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-background">
+        <div className="h-6 w-6 rounded-full border-2 border-primary border-t-transparent animate-spin" />
+      </div>
+    );
+  }
 
   // Autenticado: layout completo con sidebar fijo y contenido aislado
   return (

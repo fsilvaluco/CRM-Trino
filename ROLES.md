@@ -11,6 +11,12 @@ sistema de roles y permisos de Artist Pro, y (b) el plan decidido de hacia dónd
 lo use al planificar la intranet de trabajadores de la app (no del proyecto/CRM) y para guiar la
 implementación del rediseño.
 
+> **Cuentas de gira (5 dic 2026):** quien solo viaja en una gira (músicos, técnicos invitados) NO usa la
+> matriz de este documento. Su cuenta no pertenece a ninguna organización ni proyecto: solo tiene una fila
+> en `tour_members` y solo puede abrir `/mi-gira` (itinerario, muro, información útil). Al no estar en
+> `organization_members`, el RLS por organización no le deja leer nada más. Se administran desde la pestaña
+> Itinerario de la gira ("Quiénes viajan"), por quien edita Eventos en el proyecto. Detalle en BITACORA.md.
+
 ---
 
 ## 0. Modelo decidido el 24 ago 2026 — "solo proyecto" (todavía NO implementado)
