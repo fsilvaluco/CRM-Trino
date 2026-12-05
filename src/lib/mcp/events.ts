@@ -2,12 +2,15 @@ import { z } from "zod";
 import type { McpContext } from "@/lib/mcp/auth";
 import { getProjectPermissions, getProjectPermissionsForMany, canViewEvent } from "@/lib/project-roles";
 import { DEFAULT_LOCALE } from "@/lib/locale";
+import { getClosingStatusForShows } from "@/lib/event-closing-status";
+import type { ClosingStatus } from "@/types/shows";
 import { ToolError, type Row } from "@/lib/mcp/task-shared";
 
 // Consulta de eventos por Claude: SOLO LECTURA y solo la logistica (fecha,
 // lugar, estado, timing, setlist, contactos, riders y avance de la venta de
-// entradas). La plata del evento (fee, gastos, planilla de costos, reparto de
-// utilidad) queda fuera a proposito: el MCP no expone finanzas.
+// entradas) mas la etiqueta del cierre de caja (si se cerro y cuantos
+// firmaron, sin montos). La plata del evento (fee, gastos, planilla de costos,
+// reparto de utilidad) solo sale por `cierre_caja` -- ver event-closing.ts.
 
 const EVENT_STATUSES = ["cotizando", "confirmado", "realizado", "cancelado"] as const;
 const STATUS_LABELS: Record<string, string> = {
@@ -27,6 +30,10 @@ export const eventosInput = z.object({
   estado: z.enum(EVENT_STATUSES).optional().describe("Filtra por estado del evento"),
   proyecto: z.string().trim().min(1).optional().describe("Filtra por nombre de proyecto o artista (coincidencia parcial)"),
   buscar: z.string().trim().min(1).optional().describe("Texto a buscar en el nombre del evento, el lugar, la ciudad o la gira"),
+  cierre: z
+    .enum(["pendiente", "firmas", "firmado"])
+    .optional()
+    .describe("Filtra eventos realizados por el estado de su cierre de caja: `pendiente` = caja sin cerrar, `firmas` = cerrada pero falta alguien por firmar, `firmado` = firmaron todos. Conviene combinarlo con periodo `todos` o `pasados`."),
   desde: dateSchema.optional().describe("Solo eventos desde esta fecha (AAAA-MM-DD), inclusive"),
   hasta: dateSchema.optional().describe("Solo eventos hasta esta fecha (AAAA-MM-DD), inclusive"),
   limite: z.number().int().min(1).max(100).default(30).describe("Maximo de eventos a devolver"),
@@ -38,7 +45,8 @@ export const verEventoInput = z.object({
 
 const SHOW_SELECT =
   "id, project_id, name, artist_name, date, event_time, venue, address, city, status, tour, notes, " +
-  "event_link, rider_local, rider_banda, ticket_sales_url, tickets_updated_at, projects ( name )";
+  "event_link, rider_local, rider_banda, ticket_sales_url, tickets_updated_at, financials_untracked, " +
+  "cost_sheet_closed_at, required_signer_ids, projects ( name )";
 
 function eventUrl(ctx: McpContext, showId: string): string {
   const base = process.env.NEXT_PUBLIC_SITE_URL || ctx.origin;
@@ -50,7 +58,7 @@ function todayIso(): string {
   return new Intl.DateTimeFormat("en-CA", { timeZone: DEFAULT_LOCALE.timezone }).format(new Date());
 }
 
-function summarizeEvent(ctx: McpContext, row: Row) {
+function summarizeEvent(ctx: McpContext, row: Row, closing: ClosingStatus | null) {
   const status = row.status ?? "confirmado";
   return {
     id: row.id,
@@ -64,6 +72,8 @@ function summarizeEvent(ctx: McpContext, row: Row) {
     direccion: row.address ?? null,
     ciudad: row.city || null,
     gira: row.tour ?? null,
+    // Solo eventos realizados que llevan finanzas en la app; null = no aplica.
+    cierre_caja: closing ? { estado: closing.state, firmaron: closing.signed, total_firmantes: closing.total } : null,
     url: eventUrl(ctx, row.id),
   };
 }
@@ -113,10 +123,18 @@ export async function eventos(ctx: McpContext, input: z.infer<typeof eventosInpu
   });
   if (input.periodo === "pasados") visible.reverse();
 
+  // Si el calculo del cierre falla, el listado igual se entrega sin etiqueta
+  // (salvo que se haya pedido filtrar por ella).
+  const closingByShow = await getClosingStatusForShows(ctx.supabase, visible).catch((err) => {
+    if (input.cierre) throw new ToolError(`No se pudo calcular el estado de los cierres de caja: ${err?.message ?? err}`);
+    return new Map<string, ClosingStatus>();
+  });
+  const result = input.cierre ? visible.filter((r) => closingByShow.get(r.id)?.state === input.cierre) : visible;
+
   return {
     fecha_actual: today,
-    total: visible.length,
-    eventos: visible.slice(0, input.limite).map((r) => summarizeEvent(ctx, r)),
+    total: result.length,
+    eventos: result.slice(0, input.limite).map((r) => summarizeEvent(ctx, r, closingByShow.get(r.id) ?? null)),
   };
 }
 
@@ -143,11 +161,12 @@ export async function verEvento(ctx: McpContext, input: z.infer<typeof verEvento
     ctx.supabase.from("event_ticket_tiers").select("label, unit_price, quantity_sold, capacity, status_label").eq("show_id", row.id).order("position"),
   ]);
 
+  const closing = (await getClosingStatusForShows(ctx.supabase, [row]).catch(() => null))?.get(row.id) ?? null;
   const tierRows: Row[] = tiers.data ?? [];
   const capacities = tierRows.map((t) => t.capacity).filter((c) => typeof c === "number");
 
   return {
-    ...summarizeEvent(ctx, row),
+    ...summarizeEvent(ctx, row, closing),
     notas: row.notes ?? null,
     link_evento: row.event_link ?? null,
     rider_local: row.rider_local ?? null,
@@ -167,7 +186,8 @@ export async function verEvento(ctx: McpContext, input: z.infer<typeof verEvento
       capacidad: capacities.length > 0 ? capacities.reduce((sum, c) => sum + c, 0) : null,
       tramos: tierRows.map((t) => ({
         nombre: t.label,
-        precio: t.unit_price,
+        // La base guarda el precio en centavos; se entrega en pesos.
+        precio: typeof t.unit_price === "number" ? t.unit_price / 100 : null,
         vendidas: t.quantity_sold ?? 0,
         capacidad: t.capacity ?? null,
         estado: t.status_label ?? null,

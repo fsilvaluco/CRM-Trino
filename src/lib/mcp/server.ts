@@ -16,6 +16,9 @@ const SERVER_INSTRUCTIONS =
   "ambiguedad (por ejemplo, en que proyecto va la tarea o a quien se asigna). Tambien permite consultar " +
   "los eventos (shows) de sus proyectos, solo lectura: eventos lista los proximos o pasados y ver_evento " +
   "trae el detalle (timing, setlist, contactos, riders, venta de entradas), sin montos de plata. " +
+  "cierre_caja muestra la plata de un evento (ingresos, gastos, utilidad, reparto y firmas del cierre), solo " +
+  "a quien ya puede verla en la web; los montos vienen en pesos. Para saber que cierres faltan, usa eventos " +
+  "con periodo `todos` y el filtro `cierre`. " +
   "Responde en espanol.";
 
 interface JsonRpcRequest {
