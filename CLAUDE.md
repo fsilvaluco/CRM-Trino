@@ -146,11 +146,17 @@ como conector personalizado y entra con SU cuenta de Artist Pro (OAuth 2.1 de Su
 consultas corren con el token de esa persona, asi que aplican RLS y la matriz de permisos igual que
 en la web.
 
-- **Herramientas** (lista corta a proposito, `src/lib/mcp/tools.ts` y `create-task.ts`): `mis_tareas`, `ver_tarea`,
+- **Herramientas** (lista corta a proposito, `src/lib/mcp/tools.ts`, `create-task.ts`, `events.ts` y `event-closing.ts`): `mis_tareas`, `ver_tarea`,
   `crear_tarea` (en un proyecto donde la persona pueda editar Tareas; se asigna a quien la crea o a
   integrantes del proyecto, y los responsables no se cambian despues desde el MCP),
-  `actualizar_estado` (solo tareas donde la persona es responsable), `comentar_tarea`. No hay
-  herramientas para borrar, reasignar, finanzas ni configuracion.
+  `actualizar_estado` (solo tareas donde la persona es responsable), `comentar_tarea`, y tres de
+  solo lectura para eventos (`src/lib/mcp/events.ts` y `event-closing.ts`): `eventos` (lista
+  proximos/pasados, con filtros, incluido el estado del cierre de caja), `ver_evento` (timing, setlist,
+  contactos, riders y venta de entradas; sin fee, costos ni reparto) y `cierre_caja` (fee, entradas,
+  gastos, utilidad, reparto y firmas del cierre). Las dos primeras piden `puede_ver` en el modulo
+  Eventos del proyecto; `cierre_caja` pide ademas `ve_ingresos` o `ve_costos` en Eventos, igual que
+  la Planilla en la web. No hay herramientas para borrar, reasignar, cerrar/firmar cajas, el modulo
+  Finanzas ni configuracion.
 - **Codigo**: `src/app/api/mcp/route.ts` (endpoint), `src/lib/mcp/` (auth, protocolo, herramientas),
   `src/app/.well-known/` (descubrimiento OAuth), `src/app/oauth/consent/` (pantalla de autorizacion).
 - **Config en Supabase** (Authentication > OAuth Server): activar el servidor OAuth 2.1, Authorization

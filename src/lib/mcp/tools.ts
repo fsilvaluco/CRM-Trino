@@ -4,14 +4,17 @@ import { getProjectPermissions, getProjectPermissionsForMany, canViewModule } fr
 import { markEntityViewed } from "@/lib/entity-views";
 import { logActivity } from "@/lib/activity-logs";
 import { crearTarea, crearTareaInput } from "@/lib/mcp/create-task";
+import { eventos, eventosInput, verEvento, verEventoInput } from "@/lib/mcp/events";
+import { cierreCaja, cierreCajaInput } from "@/lib/mcp/event-closing";
 import { OPEN_STATUSES, TASK_SELECT, ToolError, summarizeTask, taskUrl, type Row } from "@/lib/mcp/task-shared";
 
 export { ToolError };
 
 // Herramientas que el servidor MCP le ofrece a Claude. La lista es corta A
 // PROPOSITO: por Claude solo se pueden ver las tareas propias, crear tareas
-// (eligiendo responsables al crearlas), cambiarles el estado y comentar. No
-// hay herramientas para borrar, cambiar responsables despues (reasignar),
+// (eligiendo responsables al crearlas), cambiarles el estado y comentar, y
+// consultar los eventos y su cierre de caja (solo lectura; la plata solo la
+// ve quien ya la ve en la web -- ver events.ts y event-closing.ts). No hay herramientas para borrar, cambiar responsables despues (reasignar),
 // tocar finanzas ni configuracion -- aunque la persona si pueda hacerlo en
 // la web.
 
@@ -252,6 +255,33 @@ export const MCP_TOOLS = [
     input: comentarTareaInput,
     readOnly: false,
     run: comentarTarea,
+  }),
+  defineTool({
+    name: "eventos",
+    title: "Eventos",
+    description:
+      "Lista los eventos (shows) de los proyectos de la persona conectada: fecha, hora, lugar, ciudad, estado, gira y estado del cierre de caja (sin montos). Se puede filtrar por `cierre` para ver, por ejemplo, las cajas pendientes de cerrar o de firmar. Por defecto devuelve los proximos, ordenados por fecha. Usala para responder \"que eventos vienen\" o \"cuando toca tal artista\".",
+    input: eventosInput,
+    readOnly: true,
+    run: eventos,
+  }),
+  defineTool({
+    name: "ver_evento",
+    title: "Ver evento",
+    description:
+      "Devuelve el detalle de un evento: lugar, notas, timing (horarios del dia), setlist, contactos, riders y avance de la venta de entradas. No incluye la plata del evento: para eso esta cierre_caja.",
+    input: verEventoInput,
+    readOnly: true,
+    run: verEvento,
+  }),
+  defineTool({
+    name: "cierre_caja",
+    title: "Cierre de caja de un evento",
+    description:
+      "Devuelve el cierre de caja de un evento, en pesos: fee, entradas, gastos, utilidad, detalle de gastos, reparto de utilidad y quien firmo o falta por firmar. Solo lectura, y solo para quien puede ver ingresos o costos de Eventos en ese proyecto.",
+    input: cierreCajaInput,
+    readOnly: true,
+    run: cierreCaja,
   }),
 ];
 
