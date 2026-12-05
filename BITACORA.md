@@ -3094,3 +3094,15 @@ Chocolate: se marcó VENTAS INTERNAS como `sin_descuentos`; sus totales siguen i
 - Alguien del equipo que viaja pero no ve Eventos entra por `/mi-gira` escribiendo la dirección: falta un acceso en el menú.
 - Las fotos de una publicación borrada se eliminan; si se borra la gira completa, sus fotos quedan en el bucket.
 - La marca "Actualizado" no cubre cambios en el timing del evento (esa tabla no guarda fecha de edición).
+
+---
+
+## 5 dic 2026 — `event_cost_submissions.amount` pasa a bigint
+
+**Por qué:** era el último monto de eventos con el tope de ~$21,4 millones de pesos. Un gasto reportado sobre el tope fallaba al reportarse, antes de llegar a la planilla.
+
+**Migración aplicada vía MCP:** `event_cost_submissions_amount_bigint` (copia en `scripts/migrations/117_event_cost_submissions_amount_bigint.sql`). Cambio de tipo directo: la columna no tenía vistas, triggers ni columnas generadas que dependieran de ella.
+
+**Verificación:** los 26 gastos reportados conservan los mismos montos (misma suma y mismo hash antes y después), las 4 policies RLS de la tabla siguen ahí y los eventos cerrados no cambiaron.
+
+**Siguen como `integer`:** `km_rate` (valor por kilómetro, en `event_cost_items` y `event_cost_submissions`) y las tablas de finanzas (`transactions`, préstamos, facturación).
