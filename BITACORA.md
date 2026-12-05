@@ -12,8 +12,10 @@ _Checkpoint anterior: v1.12 — 15 de septiembre de 2026 (forzar apertura de app
 
 ## 🔒 RLS: escritura de membresías y matriz de permisos solo para quien gestiona equipo (5 dic 2026)
 
-**Estado:** 🔨 migración lista en `supabase/migrations/20261205_project_members_write_rls.sql`,
-**todavía NO aplicada en producción** (espera confirmación de Francisco).
+**Estado:** ✅ aplicada en producción el 5 dic 2026 (migración `project_members_write_rls` vía MCP;
+copia en `supabase/migrations/20261205_project_members_write_rls.sql`). Verificado en producción
+suplantando a un miembro sin permiso de gestión, dentro de una transacción revertida: no pudo
+modificar ni insertar en ninguna de las dos tablas, y siguió leyendo el equipo y su matriz.
 
 **El hueco:** `project_members_org_access` y `project_member_permissions_org_access` eran `FOR ALL`
 con `USING` = "es de la organización" y sin `WITH CHECK`. Cualquier cuenta de la organización podía,
