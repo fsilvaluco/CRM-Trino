@@ -13,7 +13,10 @@ const SERVER_INSTRUCTIONS =
   "crear tareas nuevas (para ella o para otros integrantes del proyecto), cambiarles el estado y dejar comentarios. Usa mis_tareas para saber " +
   "que tiene pendiente; los IDs que devuelve sirven para ver_tarea, actualizar_estado y comentar_tarea. " +
   "Antes de crear una tarea, cambiar un estado o comentar, confirma con la persona los datos si hay " +
-  "ambiguedad (por ejemplo, en que proyecto va la tarea o a quien se asigna). Responde en espanol.";
+  "ambiguedad (por ejemplo, en que proyecto va la tarea o a quien se asigna). Tambien permite consultar " +
+  "los eventos (shows) de sus proyectos, solo lectura: eventos lista los proximos o pasados y ver_evento " +
+  "trae el detalle (timing, setlist, contactos, riders, venta de entradas), sin montos de plata. " +
+  "Responde en espanol.";
 
 interface JsonRpcRequest {
   jsonrpc?: string;

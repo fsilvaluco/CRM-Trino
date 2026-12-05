@@ -4,14 +4,15 @@ import { getProjectPermissions, getProjectPermissionsForMany, canViewModule } fr
 import { markEntityViewed } from "@/lib/entity-views";
 import { logActivity } from "@/lib/activity-logs";
 import { crearTarea, crearTareaInput } from "@/lib/mcp/create-task";
+import { eventos, eventosInput, verEvento, verEventoInput } from "@/lib/mcp/events";
 import { OPEN_STATUSES, TASK_SELECT, ToolError, summarizeTask, taskUrl, type Row } from "@/lib/mcp/task-shared";
 
 export { ToolError };
 
 // Herramientas que el servidor MCP le ofrece a Claude. La lista es corta A
 // PROPOSITO: por Claude solo se pueden ver las tareas propias, crear tareas
-// (eligiendo responsables al crearlas), cambiarles el estado y comentar. No
-// hay herramientas para borrar, cambiar responsables despues (reasignar),
+// (eligiendo responsables al crearlas), cambiarles el estado y comentar, y
+// consultar los eventos (solo lectura, sin plata -- ver events.ts). No hay herramientas para borrar, cambiar responsables despues (reasignar),
 // tocar finanzas ni configuracion -- aunque la persona si pueda hacerlo en
 // la web.
 
@@ -252,6 +253,24 @@ export const MCP_TOOLS = [
     input: comentarTareaInput,
     readOnly: false,
     run: comentarTarea,
+  }),
+  defineTool({
+    name: "eventos",
+    title: "Eventos",
+    description:
+      "Lista los eventos (shows) de los proyectos de la persona conectada: fecha, hora, lugar, ciudad, estado y gira. Por defecto devuelve los proximos, ordenados por fecha. Usala para responder \"que eventos vienen\" o \"cuando toca tal artista\".",
+    input: eventosInput,
+    readOnly: true,
+    run: eventos,
+  }),
+  defineTool({
+    name: "ver_evento",
+    title: "Ver evento",
+    description:
+      "Devuelve el detalle de un evento: lugar, notas, timing (horarios del dia), setlist, contactos, riders y avance de la venta de entradas. No incluye la plata del evento (fee, costos ni reparto).",
+    input: verEventoInput,
+    readOnly: true,
+    run: verEvento,
   }),
 ];
 

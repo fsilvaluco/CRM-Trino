@@ -23,14 +23,31 @@ test("initialize negocia la version del protocolo", async () => {
   assert.equal((unknown?.result as { protocolVersion: string }).protocolVersion, "2025-11-25");
 });
 
-test("tools/list expone solo las cinco herramientas de tareas", async () => {
+test("tools/list expone solo las herramientas de tareas y de eventos", async () => {
   const res = await handleMcpMessage({ jsonrpc: "2.0", id: 1, method: "tools/list" }, ctx);
   const tools = (res?.result as { tools: Array<{ name: string; inputSchema: { type: string } }> }).tools;
   assert.deepEqual(
     tools.map((t) => t.name),
-    ["mis_tareas", "ver_tarea", "crear_tarea", "actualizar_estado", "comentar_tarea"]
+    ["mis_tareas", "ver_tarea", "crear_tarea", "actualizar_estado", "comentar_tarea", "eventos", "ver_evento"]
   );
   for (const tool of tools) assert.equal(tool.inputSchema.type, "object");
+});
+
+test("eventos y ver_evento validan sus parametros antes de tocar la base", async () => {
+  for (const [name, args] of [
+    ["eventos", { periodo: "ayer" }],
+    ["eventos", { estado: "borrado" }],
+    ["eventos", { desde: "mañana" }],
+    ["eventos", { limite: 0 }],
+    ["ver_evento", {}],
+    ["ver_evento", { evento_id: "x" }],
+  ] as const) {
+    const res = await handleMcpMessage(
+      { jsonrpc: "2.0", id: 1, method: "tools/call", params: { name, arguments: args } },
+      ctx
+    );
+    assert.equal((res?.result as { isError: boolean }).isError, true, JSON.stringify(args));
+  }
 });
 
 test("las notificaciones no llevan respuesta", async () => {
