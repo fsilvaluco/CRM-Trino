@@ -2921,7 +2921,7 @@ Problema secundario: al hacer clic en el archivo, quedaba en "Cargando archivo..
 
 **Código:** API en `src/app/api/giras/[id]/itinerario/**`, `src/app/api/giras/[id]/personas/**` y `src/app/api/mi-gira/**`. Pantallas en `src/components/tours/TourItineraryTab.tsx` (y paneles) y `src/components/tour-crew/`. Lógica pura con pruebas en `src/lib/tours/itinerary-days.ts`.
 
-**Cómo se verificó:** lint, `npm test` (79 pruebas) y build. Las pantallas se recorrieron en Chromium con respuestas simuladas. Las tablas nuevas rechazan la llave pública y todas las rutas nuevas responden 401 sin sesión. **No se probó con una cuenta real de gira contra la base** (crear usuarios de prueba en producción quedó fuera): la primera persona que se agregue sirve de prueba.
+**Cómo se verificó:** lint, `npm test` (79 pruebas) y build. Además, prueba de punta a punta contra la base real con dos cuentas temporales en el proyecto "Prueba 2" (una del equipo y una de gira, ya borradas junto con su gira, show y fotos): 46 comprobaciones correctas. Cubre crear entradas, personas e información útil; que la cuenta de gira entra directo a `/mi-gira`, no ve el menú y es devuelta desde `/giras`, `/eventos` y `/finances`; que las rutas del CRM le responden 403; que su itinerario no trae montos ni auspicios; que consultando Supabase directo con su token no obtiene filas de auspicios, giras, eventos, contactos, tratos ni transacciones; publicar con foto, comentar y moderar en el muro; la marca "Actualizado"; clave nueva (cierra la sesión anterior) y baja de la gira.
 
 **Pendiente:**
 - Etapa 2: widget de clima por ciudad y fecha (Open-Meteo, con la ubicación del venue) y consejos automáticos y manuales.
