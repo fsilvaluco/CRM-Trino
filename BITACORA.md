@@ -3003,3 +3003,19 @@ Chocolate: se marcó VENTAS INTERNAS como `sin_descuentos`; sus totales siguen i
 - `expenses` y `ticket_income` son `integer` en centavos: tope de ~$21,4 millones de pesos por evento. Si un evento lo supera, el trigger falla y no deja guardar el tramo o el gasto. El mayor hoy es $2,6 millones. Habría que pasar las columnas a `bigint` antes de un show grande.
 - El sync externo de la ticketera (`tickets_updated_source = 'portaldisc'`) no vive en este repo. Si reemplaza todos los tramos por SQL, borraría un tramo "sin descuentos" cargado a mano: conviene revisarlo.
 - El formulario "Editar evento" sigue mostrando Entradas y Egresos; ahora solo tienen efecto en eventos sin tramos / sin planilla (se agregó una nota).
+
+---
+
+## 5 dic 2026 — `expenses`, `ticket_income` y `profit` de eventos pasan a bigint
+
+**Por qué:** eran `integer` en centavos, con tope de ~$21,4 millones de pesos por evento. Como desde la migración 114 esos totales los escribe un trigger, un evento sobre el tope habría hecho fallar el guardado de un tramo o de un gasto. Resuelve el primer pendiente de la entrada anterior.
+
+**Migración aplicada vía MCP:** `shows_totals_bigint` (copia en `scripts/migrations/115_shows_totals_bigint.sql`).
+- `shows.expenses`, `shows.ticket_income` y `shows.ticket_income_override` → `bigint`.
+- `shows.profit` (columna generada) se borró y se recreó como `bigint` con la misma expresión; para poder cambiar los tipos también se recreó el trigger `shows_totals_guard`, idéntico.
+- `event_ticket_income_breakdown()` se recreó porque devolvía esas columnas como `integer`.
+- `fee`, `event_cost_items.amount` y `event_ticket_tiers.unit_price` siguen siendo `integer` (tope de ~$21,4 millones por fee, por ítem o por precio de entrada).
+
+**Los eventos cerrados no se tocaron:** el cambio de tipo no dispara triggers. Se comparó antes y después: los 10 eventos cerrados tienen exactamente los mismos `ticket_income`, `expenses` y `profit`, y las sumas de los 47 abiertos tampoco cambiaron.
+
+**Prueba:** en "EVENTO PRUEBA" se cargó un tramo de $50 millones y gastos por $40 millones (sobre el tope anterior); los totales se calcularon bien y después se borraron los datos de prueba. No hubo cambios de código en la app.

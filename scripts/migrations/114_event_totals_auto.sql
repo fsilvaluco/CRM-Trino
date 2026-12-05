@@ -16,8 +16,8 @@
 -- - Sin items de costo / sin tramos, el campo queda libre (eventos antiguos
 --   o importados que solo tienen el total escrito a mano).
 --
--- OJO: expenses y ticket_income son integer en centavos (tope ~$21,4
--- millones de pesos). Si un evento supera eso, el trigger falla al guardar.
+-- expenses y ticket_income eran integer en centavos (tope ~$21,4 millones
+-- de pesos); la migracion 115 los paso a bigint.
 
 alter table public.event_ticket_tiers
   add column if not exists sin_descuentos boolean not null default false;
