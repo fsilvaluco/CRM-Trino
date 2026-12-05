@@ -1,5 +1,5 @@
 import type { Metadata, Viewport } from "next";
-import { Inter, Space_Grotesk } from "next/font/google";
+import localFont from "next/font/local";
 import "./globals.css";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { Toaster } from "@/components/ui/sonner";
@@ -15,15 +15,20 @@ import { UpdateNotifier } from "@/components/layout/UpdateNotifier";
 
 export const dynamic = "force-dynamic";
 
-const inter = Inter({
+// Fuentes servidas desde el repo (src/app/fonts) en vez de Google Fonts: el
+// build ya no depende de descargarlas (un fallo de red tumbaba el CI).
+const inter = localFont({
+  src: "./fonts/inter-latin-wght.woff2",
   variable: "--font-sans",
-  subsets: ["latin"],
+  weight: "100 900",
+  display: "swap",
 });
 
-const spaceGrotesk = Space_Grotesk({
+const spaceGrotesk = localFont({
+  src: "./fonts/space-grotesk-latin-wght.woff2",
   variable: "--font-display",
-  subsets: ["latin"],
-  weight: ["500", "600", "700"],
+  weight: "300 700",
+  display: "swap",
 });
 
 export const metadata: Metadata = {
