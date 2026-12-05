@@ -2900,3 +2900,21 @@ Problema secundario: al hacer clic en el archivo, quedaba en "Cargando archivo..
 - Etapa 2: enlaces individuales por periodista (saber quién escuchó y poder revocar uno), contraseña opcional.
 - Permisos: hoy cualquier miembro con acceso al proyecto puede crear/editar (igual que Smartlinks); no hay módulo propio en la matriz de roles.
 - Una subida abandonada a medias (se cierra la pestaña antes de guardar) deja archivos sin fila en el bucket; falta un barrido de carpetas huérfanas.
+
+---
+
+## 5 dic 2026 — Rechazo de gastos reportados y "tirar para recargar" en el celular
+
+**Bug 1: rechazar un gasto reportado no lo borraba.** `event_cost_submissions` tenía policies RLS de SELECT, INSERT y UPDATE, pero no de DELETE. El rechazo hace `.delete()`; sin policy, RLS borra 0 filas sin error y el endpoint igual respondía `{ ok: true, deleted: true }`, así que el gasto seguía en "Gastos reportados pendientes de aprobar".
+- Migración aplicada vía MCP: `event_cost_submissions_delete_policy` (copia en `supabase/migrations/20261205_event_cost_submissions_delete_policy.sql` y `scripts/migrations/112_event_cost_submissions_delete_policy.sql`). Misma regla por organización que las otras tres policies.
+- `PUT /api/eventos/[id]/cost-submissions/[subId]` (rechazo): ahora pide las filas borradas (`.select("id")`). Si no borró ninguna responde 500 "No se pudo borrar el gasto reportado" y no manda el push ni registra actividad.
+- Probado en la base con sesión de usuario simulada (rol `authenticated` + `auth.uid()` de un miembro): gasto de prueba insertado, borrado y verificado que ya no está. No se probó desde la pantalla (sin credenciales en la sesión de trabajo).
+- Los gastos "rechazados" antes del arreglo siguen pendientes: hay que rechazarlos de nuevo.
+
+**Mismo patrón en otras tablas (revisado, sin cambios):** de las tablas con RLS y sin policy de DELETE, la única que el código borra con el cliente del usuario es `event_external_signers`, en los dos `reenviar` (`api/eventos/[id]/external-signers/[signerId]/reenviar` y `api/settlements/[id]/external-signers/[signerId]/reenviar`): si falla el correo, intenta borrar el link nuevo y no lo logra, quedando dos links vivos. Pendiente de decisión de Francisco. El resto de borrados sobre tablas sin policy (`event_closing_signatures`, `event_signature_otps`, `settlement_signatures`, `settlement_signature_otps`) usa el cliente admin, que no pasa por RLS.
+
+**Bug 2: "tirar para recargar" no funcionaba en el celular.** Causa: el scroll ocurre dentro de `<main>` (AppShell: caja `h-screen overflow-hidden` y `body` con `overflow: hidden` para dejar fijos el sidebar, el header y la barra inferior), y el navegador solo ofrece su gesto nativo cuando scrollea el documento. Además, instalada como PWA (`display: standalone`), iOS no lo ofrece nunca. No había ningún `overscroll-behavior` bloqueándolo.
+- Arreglo: gesto propio en `src/components/layout/PullToRefresh.tsx`, montado en AppShell. Solo se activa con `<main>` arriba de todo, muestra un indicador bajo el header y pasado 70 px recarga la página completa (`window.location.reload()`, porque casi todas las pantallas cargan sus datos en el cliente).
+- No se cambió el layout a scroll de documento: habría que rehacer el shell y aun así no cubriría la PWA en iOS.
+- No se activa sobre filas reordenables ni tarjetas de kanban (dnd-kit, `aria-roledescription`), campos de texto, cajas con scroll propio que no estén arriba, gestos horizontales ni modales (van en un portal fuera de `<main>`). Para excluir otra zona: atributo `data-no-pull-refresh`.
+- Probado con Chromium emulando un Pixel 7 con eventos táctiles. Falta probar en teléfonos reales (Android Chrome, PWA instalada, iOS Safari).

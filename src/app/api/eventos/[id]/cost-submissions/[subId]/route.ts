@@ -60,8 +60,19 @@ export async function PUT(
   }
 
   if (decision === "reject") {
-    const { error: deleteError } = await supabase.from("event_cost_submissions").delete().eq("id", subId);
+    // Se piden las filas borradas a propósito: bajo RLS, un delete que no
+    // tiene permiso NO da error, solo borra 0 filas. Sin este chequeo el
+    // endpoint respondía "ok" y el gasto seguía pendiente.
+    const { data: deleted, error: deleteError } = await supabase
+      .from("event_cost_submissions")
+      .delete()
+      .eq("id", subId)
+      .select("id");
     if (deleteError) return NextResponse.json({ error: deleteError.message }, { status: 500 });
+    if (!deleted || deleted.length === 0) {
+      console.error("[cost-submissions:reject] el delete no borró ninguna fila", { subId, showId: id });
+      return NextResponse.json({ error: "No se pudo borrar el gasto reportado" }, { status: 500 });
+    }
 
     await logActivity({
       supabase,
