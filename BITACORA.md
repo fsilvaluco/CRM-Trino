@@ -10,6 +10,28 @@ _Checkpoint anterior: v1.12 — 15 de septiembre de 2026 (forzar apertura de app
 
 ---
 
+## 🎫 Giras: invitación por correo e ingreso con código (5 dic 2026)
+
+Quien viaja en una gira ya no recibe una clave: el equipo anota su correo en
+"Quiénes viajan", le llega una invitación y entra en `/acceso-gira` con un
+código de 6 dígitos que se envía a ese mismo correo cada vez.
+
+- **La invitación no es un enlace que abra la sesión.** El correo solo lleva a
+  la pantalla donde se pide el código; reenviarlo no le sirve a nadie más.
+- **Código**: vence en 10 minutos, sirve una vez, admite 5 intentos y se puede
+  pedir uno por minuto. En la base queda solo su hash (`tour_login_codes`,
+  migración 119, sin policies).
+- **Solo cuentas de gira** (sin organización). El equipo de Artist Pro sigue
+  entrando con su contraseña; las rutas responden igual exista o no el correo.
+- **Respaldo**: "Generar clave" sigue disponible, y si no hay `RESEND_API_KEY`
+  el alta vuelve a mostrar una clave para entregar a mano.
+- Volver a agregar un correo que ya está en la gira reenvía la invitación.
+
+Pendiente: un botón propio de "Reenviar invitación" y límite de pedidos por IP
+en las dos rutas públicas.
+
+---
+
 ## 🔒 RLS: escritura de membresías y matriz de permisos solo para quien gestiona equipo (5 dic 2026)
 
 **Estado:** ✅ aplicada en producción el 5 dic 2026 (migración `project_members_write_rls` vía MCP;

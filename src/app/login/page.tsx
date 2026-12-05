@@ -187,7 +187,12 @@ export default function LoginPage() {
             </Button>
           </form>
 
-          <p className="text-center text-xs text-muted-foreground mt-8">
+          <p className="text-center text-sm mt-8">
+            <Link href="/acceso-gira" className="text-[#4338CA] hover:underline">
+              ¿Viajas en una gira? Entra con un código
+            </Link>
+          </p>
+          <p className="text-center text-xs text-muted-foreground mt-3">
             ¿No tienes acceso? Solicítalo al administrador.
           </p>
         </div>

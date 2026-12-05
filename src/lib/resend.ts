@@ -566,3 +566,55 @@ export function buildSettlementExternalInviteEmailHtml(params: {
     </div>
   `;
 }
+
+// ─── Giras: invitacion y codigo de ingreso para quienes viajan ──────────────
+
+function escapeHtmlForEmail(value: string): string {
+  return value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+}
+
+/** Codigo de 6 digitos para entrar a /mi-gira (ver src/lib/tours/login-code.ts). */
+export function buildTourLoginCodeEmailHtml(params: { code: string; name: string | null; minutes: number }): string {
+  const firstName = params.name?.trim().split(" ")[0];
+  return `
+    <div style="font-family: -apple-system, Inter, sans-serif; max-width: 480px; margin: 0 auto; padding: 32px 24px;">
+      <img src="https://artistpro.app/logo-black.png" alt="Artist Pro" style="width: 120px; height: auto; margin-bottom: 20px;" />
+      <p style="font-size: 16px; color: #14162B; margin-bottom: 4px;">Hola${firstName ? ` ${escapeHtmlForEmail(firstName)}` : ""},</p>
+      <p style="font-size: 15px; color: #14162B; line-height: 1.5;">Tu código para entrar al itinerario de tu gira es:</p>
+      <p style="font-size: 34px; font-weight: 700; letter-spacing: 10px; color: #14162B; background: #F4F4F8; border-radius: 12px; padding: 18px; text-align: center; margin: 20px 0;">
+        ${params.code}
+      </p>
+      <p style="font-size: 13px; color: #14162B99; line-height: 1.5;">
+        Vence en ${params.minutes} minutos y sirve una sola vez. Nadie del equipo te lo va a pedir por teléfono o WhatsApp.
+      </p>
+      <p style="font-size: 12px; color: #14162B66; margin-top: 28px;">
+        Si no estabas intentando entrar, ignora este correo — sin el código nadie puede entrar.
+      </p>
+    </div>
+  `;
+}
+
+/** Aviso de que el equipo sumo a la persona a una gira. El enlace no abre
+ * nada por si solo: lleva a la pantalla donde se pide el codigo. */
+export function buildTourInviteEmailHtml(params: { name: string | null; tourName: string; inviterName: string | null; accessUrl: string }): string {
+  const firstName = params.name?.trim().split(" ")[0];
+  const inviter = params.inviterName ? escapeHtmlForEmail(params.inviterName) : "El equipo";
+  return `
+    <div style="font-family: -apple-system, Inter, sans-serif; max-width: 480px; margin: 0 auto; padding: 32px 24px;">
+      <img src="https://artistpro.app/logo-black.png" alt="Artist Pro" style="width: 120px; height: auto; margin-bottom: 20px;" />
+      <p style="font-size: 16px; color: #14162B; margin-bottom: 4px;">Hola${firstName ? ` ${escapeHtmlForEmail(firstName)}` : ""},</p>
+      <p style="font-size: 15px; color: #14162B; line-height: 1.5;">
+        ${inviter} te sumó a la gira <strong>${escapeHtmlForEmail(params.tourName)}</strong>. Ahí vas a encontrar el itinerario día a día, los horarios de cada show, la información útil y el muro del equipo.
+      </p>
+      <p style="margin: 24px 0;">
+        <a href="${params.accessUrl}" style="background: #4338CA; color: #ffffff; text-decoration: none; font-size: 15px; font-weight: 600; padding: 12px 22px; border-radius: 10px; display: inline-block;">Ver mi gira</a>
+      </p>
+      <p style="font-size: 13px; color: #14162B99; line-height: 1.5;">
+        Para entrar escribe este mismo correo y te enviamos un código de 6 dígitos. No hay contraseña que recordar.
+      </p>
+      <p style="font-size: 12px; color: #14162B66; margin-top: 28px;">
+        La invitación es personal: solo funciona con tu correo, aunque reenvíes este mensaje.
+      </p>
+    </div>
+  `;
+}

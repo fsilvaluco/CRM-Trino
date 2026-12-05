@@ -153,3 +153,11 @@ test("dailyTip es estable para un mismo dia y cambia al dia siguiente", () => {
   assert.equal(dailyTip("2026-12-12"), dailyTip("2026-12-12"));
   assert.notEqual(dailyTip("2026-12-12"), dailyTip("2026-12-13"));
 });
+
+test("normalizeEmail limpia el correo y rechaza lo que no lo es", async () => {
+  const { normalizeEmail } = await import("./login-code");
+  assert.equal(normalizeEmail("  Musico@Correo.CL "), "musico@correo.cl");
+  assert.equal(normalizeEmail("sin-arroba"), null);
+  assert.equal(normalizeEmail("a b@correo.cl"), null);
+  assert.equal(normalizeEmail(null), null);
+});
