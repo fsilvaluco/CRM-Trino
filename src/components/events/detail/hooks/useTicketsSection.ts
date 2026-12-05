@@ -52,7 +52,7 @@ export function useTicketsSection({
   // guardan como string en el input para permitir "" mientras se edita
   // (null = no configurado, se comporta como antes sin descuentos).
   // Se guardan junto con los tramos ("Guardar entradas"); el ingreso del
-  // evento lo recalcula la base con cada cambio (migración 112).
+  // evento lo recalcula la base con cada cambio (migración 114).
   const [ivaPct, setIvaPctRaw] = useState<string>("");
   const [comisionPct, setComisionPctRaw] = useState<string>("");
   const [scdPct, setScdPctRaw] = useState<string>("");

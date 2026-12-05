@@ -12,7 +12,7 @@ import { TicketIncomeOverride } from "./TicketIncomeOverride";
 // proyecto) y el desglose bruto -> neto -> ingreso del evento.
 //
 // El desglose NO se calcula aquí: viene de la base (función SQL
-// event_ticket_income_breakdown, migración 112), que es la misma que usan
+// event_ticket_income_breakdown, migración 114), que es la misma que usan
 // los triggers para dejar shows.ticket_income. Por eso refleja lo último
 // GUARDADO; mientras hay cambios sin guardar se avisa.
 export function TicketDiscountsPanel({

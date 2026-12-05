@@ -1,5 +1,5 @@
 -- ============================================================
--- Migration 112: Totales del evento automaticos (egresos e ingreso por
+-- Migration 114: Totales del evento automaticos (egresos e ingreso por
 -- entradas los calcula la base, no un boton "aplicar")
 -- ============================================================
 -- Antes: shows.expenses y shows.ticket_income solo cambiaban cuando alguien

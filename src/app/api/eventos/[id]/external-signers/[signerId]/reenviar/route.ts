@@ -114,7 +114,21 @@ export async function POST(
     // El link nuevo ya existe; se borra para no dejar dos vivos si el
     // correo no salió, y el viejo se queda como estaba.
     console.error("[external-signers:reenviar] fallo enviando", err);
-    await supabase.from("event_external_signers").delete().eq("id", created.id);
+    // Se piden las filas borradas: bajo RLS un delete sin permiso no da
+    // error, solo borra 0 filas, y quedarían dos links vivos sin que nadie
+    // se entere.
+    const { data: deleted, error: deleteError } = await supabase
+      .from("event_external_signers")
+      .delete()
+      .eq("id", created.id)
+      .select("id");
+    if (deleteError || !deleted || deleted.length === 0) {
+      console.error("[external-signers:reenviar] no se pudo borrar el link nuevo", { signerId: created.id, deleteError });
+      return NextResponse.json(
+        { error: "No se pudo enviar el correo ni borrar el link nuevo. Revisa los links de este firmante y anula el que sobra." },
+        { status: 500 }
+      );
+    }
     return NextResponse.json({ error: "No se pudo enviar el correo. El link anterior sigue vigente." }, { status: 502 });
   }
 

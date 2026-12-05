@@ -120,7 +120,7 @@ export async function GET(
   ]);
 
   const mappedShow = mapLiveShow(data);
-  // El desglose de entradas lo calcula la base (migración 112); el front
+  // El desglose de entradas lo calcula la base (migración 114); el front
   // solo lo muestra. Es plata: solo para quien puede ver costos.
   const ticketBreakdown = canViewCosts ? await fetchTicketBreakdown(supabase, id) : null;
 
@@ -301,7 +301,7 @@ export async function PUT(
   // no la edita, "staff" ni la ve. Se ignoran estos 3 campos en silencio si
   // vinieran igual en el body (la UI ni se los muestra, esto es defensa en
   // profundidad).
-  // Desde la migración 112, expenses y ticket_income los decide la base:
+  // Desde la migración 114, expenses y ticket_income los decide la base:
   // si el evento tiene ítems de costo o tramos (u override), el trigger
   // shows_totals_guard pisa lo que venga aquí con el valor calculado. Lo
   // escrito a mano solo queda en eventos sin planilla / sin tramos.

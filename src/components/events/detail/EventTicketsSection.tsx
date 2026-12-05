@@ -35,7 +35,7 @@ export function EventTicketsSection({
   costSheetClosed: boolean;
 }) {
   const { ticketTiers, updatedAt: ticketsUpdatedAt } = state;
-  // Totales en plata: los calcula la base (migración 112) y corresponden a
+  // Totales en plata: los calcula la base (migración 114) y corresponden a
   // lo último guardado. null si el rol no puede ver costos.
   const ticketBreakdown = event.ticketBreakdown ?? null;
   const fileInputRef = useRef<HTMLInputElement>(null);

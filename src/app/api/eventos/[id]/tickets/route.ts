@@ -140,7 +140,7 @@ export async function PUT(
   }
 
   // El ingreso por entradas del evento (shows.ticket_income) no se toca
-  // aquí: lo recalcula el trigger de event_ticket_tiers (migración 112).
+  // aquí: lo recalcula el trigger de event_ticket_tiers (migración 114).
 
   // Marca de frescura: se escribe siempre que se guarden tramos, aunque la
   // lista quede vacia (tambien es informacion: alguien la reviso hoy).

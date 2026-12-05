@@ -2,7 +2,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { TicketBreakdown } from "@/types/shows";
 
 // Desglose del ingreso por entradas de un evento, tal como lo calcula la
-// base (función SQL event_ticket_income_breakdown, migración 112). Es la
+// base (función SQL event_ticket_income_breakdown, migración 114). Es la
 // única copia de la fórmula: el front no calcula, muestra esto.
 export async function fetchTicketBreakdown(
   supabase: SupabaseClient,

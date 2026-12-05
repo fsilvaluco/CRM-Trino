@@ -167,7 +167,7 @@ export function EventCostsSection({
               Total planilla: <span className="font-semibold text-foreground">{formatCents(costsTotal)}</span>
             </p>
             {/* Los Egresos del evento son siempre esta suma: la base la
-                recalcula sola con cada cambio (migración 112). Con la caja
+                recalcula sola con cada cambio (migración 114). Con la caja
                 cerrada queda fijo lo que se firmó. */}
             {costSheetClosed && event.expenses != null && event.expenses !== costsTotal ? (
               <p className="text-xs text-amber-600 no-print">

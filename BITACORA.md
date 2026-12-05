@@ -10,6 +10,39 @@ _Checkpoint anterior: v1.12 — 15 de septiembre de 2026 (forzar apertura de app
 
 ---
 
+## 🔒 RLS: escritura de membresías y matriz de permisos solo para quien gestiona equipo (5 dic 2026)
+
+**Estado:** ✅ aplicada en producción el 5 dic 2026 (migración `project_members_write_rls` vía MCP;
+copia en `supabase/migrations/20261205_project_members_write_rls.sql`). Verificado en producción
+suplantando a un miembro sin permiso de gestión, dentro de una transacción revertida: no pudo
+modificar ni insertar en ninguna de las dos tablas, y siguió leyendo el equipo y su matriz.
+
+**El hueco:** `project_members_org_access` y `project_member_permissions_org_access` eran `FOR ALL`
+con `USING` = "es de la organización" y sin `WITH CHECK`. Cualquier cuenta de la organización podía,
+con su token y la anon key (pública), llamar directo a la API REST de Supabase para agregarse a un
+proyecto ajeno, activarse `puede_gestionar_equipo` o editar su matriz, sin pasar por
+`/api/project-members`.
+
+**Qué cambia la migración:**
+- Lectura: igual que antes (toda la organización lee ambas tablas; `*_self_read` no se tocan).
+- Escritura: solo si `can_manage_project_team(project_id)` — `puede_gestionar_equipo` en la fila del
+  proyecto (o en la del proyecto madre si no hay fila directa, igual que `getProjectPermissions`), o
+  owner/admin de la organización. Además la fila debe llevar el `organization_id` del proyecto.
+- `project_members_admin_full` se elimina como política aparte: owner/admin quedan dentro de la
+  función nueva (ahora también con `WITH CHECK`). Se mantiene porque lo usan `/api/admin/project-members`,
+  `/api/admin/project-members/permissions` y el alta del creador en `POST /api/projects`.
+- Ninguna ruta de la app necesitó cambios: todas ya validaban lo mismo antes de escribir.
+
+**Probado** en un Postgres local con réplica de las políticas actuales (34 casos, antes y después).
+
+**Pendiente / no cubierto:**
+- La regla "un proyecto nunca queda sin gestor" sigue viviendo solo en las rutas: alguien que SÍ
+  gestiona equipo podría saltársela por REST. Haría falta un trigger.
+- La matriz de permisos de los compañeros sigue siendo legible por toda la organización vía REST
+  (ROLES.md 0.2.4 dice que solo la ve quien gestiona equipo). Se dejó así para no romper lecturas.
+
+---
+
 ## 🔌 MCP remoto para el equipo: tareas desde Claude (13 nov 2026)
 
 **Para qué:** que el equipo (ej. Diego, Joaco) pueda preguntarle a Claude "¿qué tengo pendiente en
@@ -2903,11 +2936,29 @@ Problema secundario: al hacer clic en el archivo, quedaba en "Cargando archivo..
 
 ---
 
+## 5 dic 2026 — Rechazo de gastos reportados y "tirar para recargar" en el celular
+
+**Bug 1: rechazar un gasto reportado no lo borraba.** `event_cost_submissions` tenía policies RLS de SELECT, INSERT y UPDATE, pero no de DELETE. El rechazo hace `.delete()`; sin policy, RLS borra 0 filas sin error y el endpoint igual respondía `{ ok: true, deleted: true }`, así que el gasto seguía en "Gastos reportados pendientes de aprobar".
+- Migración aplicada vía MCP: `event_cost_submissions_delete_policy` (copia en `supabase/migrations/20261205_event_cost_submissions_delete_policy.sql` y `scripts/migrations/112_event_cost_submissions_delete_policy.sql`). Misma regla por organización que las otras tres policies.
+- `PUT /api/eventos/[id]/cost-submissions/[subId]` (rechazo): ahora pide las filas borradas (`.select("id")`). Si no borró ninguna responde 500 "No se pudo borrar el gasto reportado" y no manda el push ni registra actividad.
+- Probado en la base con sesión de usuario simulada (rol `authenticated` + `auth.uid()` de un miembro): gasto de prueba insertado, borrado y verificado que ya no está. No se probó desde la pantalla (sin credenciales en la sesión de trabajo).
+- Los gastos "rechazados" antes del arreglo siguen pendientes: hay que rechazarlos de nuevo.
+
+**Mismo patrón en otras tablas:** de las tablas con RLS y sin policy de DELETE, la única que el código borra con el cliente del usuario era `event_external_signers`, en los dos `reenviar` (`api/eventos/[id]/external-signers/[signerId]/reenviar` y `api/settlements/[id]/external-signers/[signerId]/reenviar`): si fallaba el correo, intentaba borrar el link nuevo y no lo lograba, quedando dos links vivos. Arreglado con la migración `event_external_signers_delete_policy` (aplicada vía MCP; copia en `supabase/migrations/20261205_event_external_signers_delete_policy.sql` y `scripts/migrations/113_...`), con la misma regla que sus otras policies (evento o liquidación de la organización). Las firmas ya registradas siguen sin poder borrarse por el trigger `trg_event_external_signers_lock_signed`. Probado en la base con sesión de usuario simulada, dentro de una transacción revertida. Los dos `reenviar` además verifican las filas borradas (`.select("id")`): si el link nuevo no se pudo borrar, responden 500 avisando que hay que anular el que sobra, en vez del 502 habitual. El resto de borrados sobre tablas sin policy (`event_closing_signatures`, `event_signature_otps`, `settlement_signatures`, `settlement_signature_otps`) usa el cliente admin, que no pasa por RLS.
+
+**Bug 2: "tirar para recargar" no funcionaba en el celular.** Causa: el scroll ocurre dentro de `<main>` (AppShell: caja `h-screen overflow-hidden` y `body` con `overflow: hidden` para dejar fijos el sidebar, el header y la barra inferior), y el navegador solo ofrece su gesto nativo cuando scrollea el documento. Además, instalada como PWA (`display: standalone`), iOS no lo ofrece nunca. No había ningún `overscroll-behavior` bloqueándolo.
+- Arreglo: gesto propio en `src/components/layout/PullToRefresh.tsx`, montado en AppShell. Solo se activa con `<main>` arriba de todo, muestra un indicador bajo el header y pasado 70 px recarga la página completa (`window.location.reload()`, porque casi todas las pantallas cargan sus datos en el cliente).
+- No se cambió el layout a scroll de documento: habría que rehacer el shell y aun así no cubriría la PWA en iOS.
+- No se activa sobre filas reordenables ni tarjetas de kanban (dnd-kit, `aria-roledescription`), campos de texto, cajas con scroll propio que no estén arriba, gestos horizontales ni modales (van en un portal fuera de `<main>`). Para excluir otra zona: atributo `data-no-pull-refresh`.
+- Probado con Chromium emulando un Pixel 7 con eventos táctiles. Falta probar en teléfonos reales (Android Chrome, PWA instalada, iOS Safari).
+
+---
+
 ## 5 dic 2026 — Totales del evento automáticos (egresos e ingreso por entradas)
 
 **El problema:** `shows.expenses` y `shows.ticket_income` solo cambiaban al apretar "Usar como Egresos / Entradas del evento". Si después se agregaba, editaba o borraba un gasto o un tramo (o se aprobaba un gasto reportado, o llegaba un sync de la ticketera), la utilidad quedaba descuadrada. Además, "aplicar" en entradas pisaba ajustes hechos a mano (caso Chocolate, tramo VENTAS INTERNAS).
 
-**Arquitectura: calcula la base, no la API ni el front.** Migración aplicada vía MCP: `event_totals_auto` (copia en `scripts/migrations/112_event_totals_auto.sql`).
+**Arquitectura: calcula la base, no la API ni el front.** Migración aplicada vía MCP: `event_totals_auto` (copia en `scripts/migrations/114_event_totals_auto.sql`).
 - `event_ticket_income_calc(show_id, iva, comisión, scd, base_scd, split)`: la ÚNICA copia de la fórmula. IVA extraído del bruto (`bruto - bruto/(1+iva%)`), comisión como % del bruto, SCD como % del bruto o del neto sin IVA, y después el % del proyecto. Los tramos `sin_descuentos` entran completos, fuera de la fórmula.
 - `event_ticket_income_breakdown(show_id)`: el desglose que muestra la UI (lo lee `GET /api/eventos/[id]` → `ticketBreakdown`, vía `src/lib/event-totals.ts`). El front ya no calcula nada.
 - Trigger `event_cost_items_recalc_show` y `event_ticket_tiers_recalc_show` (insert/update/delete): recalculan el evento. Cubren la app, la aprobación de gastos reportados, imports, duplicar evento, el sync externo de la ticketera y cualquier SQL a mano.

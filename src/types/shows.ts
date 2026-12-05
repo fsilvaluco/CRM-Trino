@@ -18,7 +18,7 @@ export interface TicketTier {
   capacity: number | null;
   statusLabel: string | null;
   // true = el tramo suma su bruto completo al ingreso, sin IVA, comisión,
-  // SCD ni reparto con el venue (ej. ventas internas) -- migración 112.
+  // SCD ni reparto con el venue (ej. ventas internas) -- migración 114.
   sinDescuentos: boolean;
 }
 
