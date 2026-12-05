@@ -3019,3 +3019,21 @@ Chocolate: se marcó VENTAS INTERNAS como `sin_descuentos`; sus totales siguen i
 **Los eventos cerrados no se tocaron:** el cambio de tipo no dispara triggers. Se comparó antes y después: los 10 eventos cerrados tienen exactamente los mismos `ticket_income`, `expenses` y `profit`, y las sumas de los 47 abiertos tampoco cambiaron.
 
 **Prueba:** en "EVENTO PRUEBA" se cargó un tramo de $50 millones y gastos por $40 millones (sobre el tope anterior); los totales se calcularon bien y después se borraron los datos de prueba. No hubo cambios de código en la app.
+
+---
+
+## 5 dic 2026 — `fee`, `amount` y `unit_price` de eventos pasan a bigint
+
+**Por qué:** completa la entrada anterior. Seguían con el tope de ~$21,4 millones de pesos el fee del evento, el monto de cada ítem de costo y el precio unitario de una entrada.
+
+**Migración aplicada vía MCP:** `event_money_columns_bigint` (copia en `scripts/migrations/116_event_money_columns_bigint.sql`).
+- `shows.fee`, `event_cost_items.amount`, `event_cost_items.liquido_amount` y `event_ticket_tiers.unit_price` → `bigint`. `liquido_amount` no estaba pedido, pero es el líquido del mismo ítem (boletas de honorarios) y habría quedado con el tope antiguo.
+- Para poder cambiar los tipos se quitaron y recrearon idénticos: las vistas de Giras `v_tour_show_sales`, `v_tour_budget` y `v_tour_alerts` (con `security_invoker` y los mismos permisos), los triggers `event_cost_items_recalc_show`, `event_ticket_tiers_recalc_show` y `event_ticket_tiers_goal_snapshot`, y la columna generada `shows.profit`.
+
+**Verificación:**
+- Los 10 eventos cerrados tienen exactamente los mismos `fee`, `ticket_income`, `expenses` y `profit` que antes.
+- Las sumas de `fee`, `amount` y `liquido_amount` de toda la base no cambiaron. Las vistas devuelven los mismos tipos de columna; `v_tour_budget` devuelve los mismos datos y `v_tour_alerts` las mismas 17 filas.
+- Los eventos abiertos de la gira sí cambiaron durante la ventana, pero por el sync de la ticketera de las 14:45 UTC (Valdivia subió de $269.800 a $287.805), no por la migración. De paso confirmó que el trigger recalcula con ese sync: los abiertos quedaron cuadrados.
+- En "EVENTO PRUEBA": fee de $30 millones, tramo de 2 entradas a $25 millones y gasto de $40 millones; los totales se calcularon bien y se borraron los datos de prueba.
+
+**Siguen como `integer`:** `event_cost_submissions.amount` (gasto reportado, antes de aprobarse), `km_rate`, y las tablas de finanzas (`transactions`, préstamos, facturación). Un gasto reportado sobre $21,4 millones fallaría al reportarse.

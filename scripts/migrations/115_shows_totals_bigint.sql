@@ -11,7 +11,7 @@
 -- recrean identicos. ALTER TABLE no dispara triggers de fila, asi que
 -- ningun evento (abierto o cerrado) se recalcula con esto.
 --
--- fee sigue siendo integer.
+-- fee paso a bigint en la migracion 116.
 
 drop trigger if exists shows_totals_guard on public.shows;
 alter table public.shows drop column profit;
