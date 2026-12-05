@@ -143,7 +143,7 @@ export interface LiveShow {
   ticketScdPct: number | null;
   ticketSplitProjectPct: number | null;
   // Sobre qué se cobra el % de SCD: el bruto (precio con IVA) o el neto
-  // (bruto sin IVA). Migración 112.
+  // (bruto sin IVA). Migración 114.
   ticketScdBase?: "bruto" | "neto";
   // Ingreso por entradas fijado a mano (centavos). Si no es null, manda
   // sobre el cálculo automático de la base.
