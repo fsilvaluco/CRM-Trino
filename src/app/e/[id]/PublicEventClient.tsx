@@ -337,20 +337,18 @@ export function PublicEventClient({ id }: { id: string }) {
           )}
         </div>
 
-        {/* Setlist */}
-        <div>
-          <h2 className="text-sm font-semibold flex items-center gap-1.5 mb-3">
-            <Music4 className="h-4 w-4" />
-            Setlist
-          </h2>
-          {event.setlist.length === 0 ? (
-            <p className="text-sm text-slate-500">Sin setlist cargado todavía.</p>
-          ) : (
+        {/* Setlist -- solo si hay canciones cargadas */}
+        {event.setlist.length > 0 && (
+          <div>
+            <h2 className="text-sm font-semibold flex items-center gap-1.5 mb-3">
+              <Music4 className="h-4 w-4" />
+              Setlist
+            </h2>
             <ol className="list-decimal pl-5 space-y-1 text-sm">
               {event.setlist.map((song) => <li key={song.id}>{song.title}</li>)}
             </ol>
-          )}
-        </div>
+          </div>
+        )}
 
         {/* Riders -- solo si hay alguno cargado */}
         {(event.riderLocal || event.riderBanda) && (
