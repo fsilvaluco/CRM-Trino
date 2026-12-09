@@ -23,7 +23,25 @@ export function parseTimeLabel(label: string | null | undefined): string | null 
   return `${String(h).padStart(2, "0")}:${m[2]}`;
 }
 
-/** Dias con algo que mostrar, en orden. Dentro del dia: primero lo que no tiene hora, luego por hora. */
+/**
+ * Hora con la que se ubica un show en el dia: la del evento y, si no esta
+ * cargada, la primera del timing (normalmente el montaje). Asi el show no
+ * queda arriba de lo que pasa en la mañana solo por no tener hora propia.
+ */
+export function showStartTime(show: Pick<CrewShow, "eventTime" | "timing">): string | null {
+  const own = parseTimeLabel(show.eventTime);
+  if (own) return own;
+  const times = show.timing.map((t) => parseTimeLabel(t.timeLabel)).filter((t): t is string => t !== null);
+  return times.length ? times.sort()[0] : null;
+}
+
+/** Posicion dentro del dia: lo que no tiene hora va primero, salvo el alojamiento, que va al final (se llega a dormir). */
+function sortKey(entry: DayEntry): string {
+  if (entry.time) return `1${entry.time}`;
+  return entry.type === "item" && entry.item.kind === "alojamiento" ? "2" : "0";
+}
+
+/** Dias con algo que mostrar, en orden. Dentro del dia: por hora; ver sortKey para lo que no tiene hora. */
 export function buildDays(items: ItineraryItem[], shows: CrewShow[]): ItineraryDay[] {
   const byDay = new Map<string, DayEntry[]>();
   const push = (day: string, entry: DayEntry) => {
@@ -32,7 +50,7 @@ export function buildDays(items: ItineraryItem[], shows: CrewShow[]): ItineraryD
     else byDay.set(day, [entry]);
   };
   for (const item of items) push(item.day, { type: "item", key: `i-${item.id}`, time: item.startTime, item });
-  for (const show of shows) push(show.date.slice(0, 10), { type: "show", key: `s-${show.id}`, time: parseTimeLabel(show.eventTime), show });
+  for (const show of shows) push(show.date.slice(0, 10), { type: "show", key: `s-${show.id}`, time: showStartTime(show), show });
 
   return Array.from(byDay.entries())
     .sort(([a], [b]) => a.localeCompare(b))
@@ -40,7 +58,7 @@ export function buildDays(items: ItineraryItem[], shows: CrewShow[]): ItineraryD
       day,
       entries: entries
         .map((entry, index) => ({ entry, index }))
-        .sort((a, b) => (a.entry.time ?? "").localeCompare(b.entry.time ?? "") || a.index - b.index)
+        .sort((a, b) => sortKey(a.entry).localeCompare(sortKey(b.entry)) || a.index - b.index)
         .map(({ entry }) => entry),
     }));
 }
