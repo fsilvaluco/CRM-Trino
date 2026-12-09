@@ -179,3 +179,17 @@ test("avisos: cambios desde el ultimo aviso y lineas por persona", async () => {
   assert.equal(u2.lines.length, 1);
   assert.match(u2.lines[0], /09:00 · Traslado/);
 });
+
+test("orden del dia: el show sin hora usa su timing y el alojamiento sin hora va al final", () => {
+  const days = buildDays(
+    [
+      item({ id: "aloja", kind: "alojamiento", title: "Alojamiento" }),
+      item({ id: "prensa", kind: "prensa", title: "Radio", startTime: "11:00" }),
+      item({ id: "llegada", title: "Llegada", startTime: "06:55" }),
+      item({ id: "nota", kind: "otro", title: "Llevar carnet" }),
+    ],
+    [show({ id: "s1", date: "2026-12-11", eventTime: null, timing: [{ timeLabel: "17:00", activity: "Prueba", responsable: null, notes: null }, { timeLabel: "16:00", activity: "Montaje", responsable: null, notes: null }] })]
+  );
+  assert.deepEqual(days[0].entries.map((e) => e.key), ["i-nota", "i-llegada", "i-prensa", "s-s1", "i-aloja"]);
+  assert.equal(days[0].entries[3].time, "16:00");
+});

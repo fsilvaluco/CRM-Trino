@@ -3,7 +3,7 @@
 import { useMemo, useState } from "react";
 import { CalendarPlus, ChevronDown, MapPin, Mic2 } from "lucide-react";
 import { KIND_ICON, KIND_LABEL, timeRange } from "@/components/tours/itinerary-labels";
-import { buildDays, buildIcs, isUpdatedSince, localDay, longDay, mapsUrl, nextEntry, relativeDay, type DayEntry } from "@/lib/tours/itinerary-days";
+import { buildDays, buildIcs, isUpdatedSince, localDay, longDay, mapsUrl, nextEntry, relativeDay, showStartTime, type DayEntry } from "@/lib/tours/itinerary-days";
 import { CrewWeatherCard, WeatherChip } from "@/components/tour-crew/CrewWeather";
 import { useTourWeather } from "@/components/tour-crew/useTourWeather";
 import type { DayForecast } from "@/lib/tours/weather";
@@ -64,6 +64,9 @@ function ItemCard({ item, updated }: { item: ItineraryItem; updated: boolean }) 
 }
 
 function ShowCard({ show, forecast }: { show: CrewShow; forecast: DayForecast | undefined }) {
+  // Sin hora propia del evento se muestra desde cuando empieza su timing.
+  const firstTime = showStartTime(show);
+  const timeLabel = show.eventTime || (firstTime ? `Desde las ${firstTime}` : "Hora por definir");
   return (
     <li className="flex gap-3 bg-primary/5 px-3 py-3">
       <div className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-primary/15">
@@ -71,7 +74,7 @@ function ShowCard({ show, forecast }: { show: CrewShow; forecast: DayForecast | 
       </div>
       <div className="min-w-0 flex-1 space-y-0.5 text-sm">
         <p className="text-xs text-muted-foreground">
-          <span className="font-medium text-foreground">{show.eventTime || "Hora por definir"}</span> · Show
+          <span className="font-medium text-foreground">{timeLabel}</span> · Show
           {show.status === "cotizando" && <span className="ml-2 rounded-full bg-muted px-1.5 py-0.5 text-[10px] font-medium">Por confirmar</span>}
           {forecast && <span className="ml-2"><WeatherChip forecast={forecast} /></span>}
         </p>
