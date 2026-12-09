@@ -84,7 +84,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     if (!loading && !user && !isPublic && !isLandingRoot) {
-      router.replace("/login");
+      // Quien abre un aviso de su gira sin sesion entra con codigo, no con clave.
+      router.replace(isCrewView ? "/acceso-gira" : "/login");
       return;
     }
 
@@ -107,7 +108,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         }
       })();
     }
-  }, [user, loading, isPublic, isGuestOnly, isLandingRoot, pathname, router]);
+  }, [user, loading, isPublic, isGuestOnly, isLandingRoot, isCrewView, pathname, router]);
 
   // El body no debe tener scroll propio mientras se muestra el shell
   // autenticado -- "main" es el UNICO contenedor que scrollea. Sin esto,

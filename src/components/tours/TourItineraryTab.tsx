@@ -2,13 +2,14 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { ExternalLink, Eye, Mic2, Pencil, Plus, Trash2 } from "lucide-react";
+import { BellRing, ExternalLink, Eye, Mic2, Pencil, Plus, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { useConfirm } from "@/components/shared/ConfirmProvider";
 import { ItineraryItemDialog } from "@/components/tours/ItineraryItemDialog";
 import { TourPeoplePanel } from "@/components/tours/TourPeoplePanel";
 import { TourInfoPanel } from "@/components/tours/TourInfoPanel";
+import { TourNoticeDialog } from "@/components/tours/TourNoticeDialog";
 import { TourTipsPanel } from "@/components/tours/TourTipsPanel";
 import { KIND_ICON, KIND_LABEL, apiJson, timeRange } from "@/components/tours/itinerary-labels";
 import { localDay, longDay } from "@/lib/tours/itinerary-days";
@@ -24,6 +25,7 @@ export function TourItineraryTab({ tourId, tourStart }: { tourId: string; tourSt
   const [loadError, setLoadError] = useState<string | null>(null);
   const [editing, setEditing] = useState<ItineraryItem | "new" | null>(null);
   const [newDay, setNewDay] = useState<string | null>(null);
+  const [notifying, setNotifying] = useState(false);
 
   const load = useCallback(() => {
     fetch(`/api/giras/${tourId}/itinerario`, { cache: "no-store" })
@@ -76,10 +78,18 @@ export function TourItineraryTab({ tourId, tourStart }: { tourId: string; tourSt
           <p className="max-w-xl text-xs text-muted-foreground">
             Traslados, alojamientos, comidas y días libres. El horario de cada show se toma del timing de su evento, no hace falta repetirlo aquí.
           </p>
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
             <Link href={`/mi-gira/${tourId}`} className="inline-flex h-7 items-center gap-1 rounded-md border px-2.5 text-[0.8rem] hover:bg-muted">
               <Eye className="h-3.5 w-3.5" /> Ver como viajero
             </Link>
+            {canEdit && people.length > 0 && (
+              <Button size="sm" variant="outline" onClick={() => setNotifying(true)} className="cursor-pointer">
+                <BellRing className="h-4 w-4" /> Avisar cambios
+                {data.notice.lastSentAt !== null && data.notice.pendingChanges > 0 && (
+                  <span className="rounded-full bg-primary px-1.5 text-[0.7rem] font-semibold text-primary-foreground">{data.notice.pendingChanges}</span>
+                )}
+              </Button>
+            )}
             {canEdit && (
               <Button size="sm" onClick={() => openNew(null)} className="cursor-pointer">
                 <Plus className="h-4 w-4" /> Agregar entrada
@@ -154,6 +164,10 @@ export function TourItineraryTab({ tourId, tourStart }: { tourId: string; tourSt
       <TourPeoplePanel tourId={tourId} people={people} canEdit={canEdit} onChanged={load} />
       <TourInfoPanel tourId={tourId} info={data.info} canEdit={canEdit} onChanged={load} />
       <TourTipsPanel tourId={tourId} tips={data.tips} canEdit={canEdit} onChanged={load} />
+
+      {notifying && (
+        <TourNoticeDialog tourId={tourId} notice={data.notice} peopleCount={people.length} onClose={() => setNotifying(false)} onSent={load} />
+      )}
 
       {editing && (
         <ItineraryItemDialog

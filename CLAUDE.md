@@ -89,6 +89,7 @@ npm run mcp          # Iniciar servidor MCP (para Claude Desktop/Web)
 | `/api/cron/purge-preescuchas` | POST | Cron diario: borra los archivos de las preescuchas vencidas |
 | `/api/giras/[id]/itinerario` | GET, POST | Itinerario de la gira para el equipo: entradas, personas que viajan e informacion util (`[itemId]` e `info/[infoId]`: PATCH, DELETE) |
 | `/api/giras/[id]/personas` | POST | Sumar una persona a la gira; crea su cuenta de solo gira y devuelve la clave una vez (`[memberId]`: PATCH, DELETE; `[memberId]/clave`: POST) |
+| `/api/giras/[id]/itinerario/avisar` | POST | Avisa a quienes viajan que cambio el itinerario: correo y notificacion al telefono, con mensaje opcional. Lo dispara el equipo, no cada guardado |
 | `/api/giras/[id]/itinerario/consejos` | POST | Consejo del equipo para quienes viajan, con dia opcional (`[tipId]`: DELETE) |
 | `/api/mi-gira` | GET | Giras en las que viaja la persona conectada (vista del viajero, `/mi-gira`) |
 | `/api/mi-gira/[id]` | GET | Itinerario, shows con timing y setlist, informacion util y personas. Sin montos, venta ni auspicios |

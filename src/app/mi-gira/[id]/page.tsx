@@ -7,6 +7,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { CrewShell } from "@/components/tour-crew/CrewShell";
 import { CrewItinerary } from "@/components/tour-crew/CrewItinerary";
 import { CrewWall } from "@/components/tour-crew/CrewWall";
+import { CrewPushToggle } from "@/components/tour-crew/CrewPushToggle";
 import { CrewInfo } from "@/components/tour-crew/CrewInfo";
 import { shortDate } from "@/components/tours/labels";
 import type { CrewTourView } from "@/types/tour-itinerary";
@@ -61,6 +62,7 @@ export default function MiGiraDetailPage({ params }: { params: Promise<{ id: str
           <ArrowLeft className="h-3.5 w-3.5" /> Vista previa de lo que ve quien viaja. Volver a la gira
         </Link>
       )}
+      {data.me.isMember && <CrewPushToggle />}
       <Tabs defaultValue="itinerario">
         <TabsList className="w-full">
           <TabsTrigger value="itinerario" className="flex-1">Itinerario</TabsTrigger>

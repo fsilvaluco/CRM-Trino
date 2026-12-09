@@ -10,6 +10,29 @@ _Checkpoint anterior: v1.12 — 15 de septiembre de 2026 (forzar apertura de app
 
 ---
 
+## 🔔 Giras: aviso de cambios del itinerario (9 dic 2026)
+
+Botón "Avisar cambios" en la pestaña Itinerario. Manda un correo y una
+notificación al teléfono a quienes viajan.
+
+- **Lo dispara el equipo a propósito**, no cada guardado: armar un itinerario
+  son decenas de ediciones. El botón muestra cuántas entradas cambiaron desde
+  el último aviso (tabla `tour_notices`, migración 120, sin policies).
+- **Cada persona recibe solo lo suyo**: las entradas con "solo para" no se le
+  cuentan al resto. Con mensaje, el aviso va a todos; sin mensaje, solo a
+  quien le cambió algo. Un aviso por minuto como máximo.
+- **Notificación al teléfono**: quien viaja la activa desde `/mi-gira` (franja
+  "Activa los avisos"). `/api/push/subscribe` ahora acepta cuentas de gira
+  (sin organización). En iPhone hace falta agregar la página a la pantalla de
+  inicio; el correo llega igual.
+- El enlace del aviso lleva a `/mi-gira/[id]`; sin sesión, a `/acceso-gira`.
+
+Pendiente: las entradas eliminadas no se listan solas (hay que mencionarlas en
+el mensaje) y los cambios del timing de un evento no cuentan como cambio.
+No verificado: el envío real por Resend y la notificación en un teléfono real.
+
+---
+
 ## 🎫 Giras: invitación por correo e ingreso con código (5 dic 2026)
 
 Quien viaja en una gira ya no recibe una clave: el equipo anota su correo en
