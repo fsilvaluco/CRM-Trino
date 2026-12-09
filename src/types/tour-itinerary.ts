@@ -105,6 +105,8 @@ export interface TourItineraryAdmin {
   people: TourPerson[];
   tips: TourTip[];
   shows: { id: string; date: string; city: string | null; venue: string | null }[];
+  /** Ultimo aviso enviado a quienes viajan y cuantas entradas cambiaron desde entonces. */
+  notice: { lastSentAt: string | null; pendingChanges: number };
   canEdit: boolean;
 }
 

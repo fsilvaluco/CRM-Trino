@@ -161,3 +161,21 @@ test("normalizeEmail limpia el correo y rechaza lo que no lo es", async () => {
   assert.equal(normalizeEmail("a b@correo.cl"), null);
   assert.equal(normalizeEmail(null), null);
 });
+
+test("avisos: cambios desde el ultimo aviso y lineas por persona", async () => {
+  const { changedSince, noticeLines } = await import("./notices");
+  const items = [
+    item({ id: "a", title: "Traslado", day: "2026-12-12", startTime: "09:00", updatedAt: "2026-12-05T10:00:00Z" }),
+    item({ id: "b", title: "Prensa", day: "2026-12-11", updatedAt: "2026-12-05T12:00:00Z", audience: ["u1"] }),
+    item({ id: "c", title: "Viejo", updatedAt: "2026-12-01T00:00:00Z" }),
+  ];
+  assert.equal(changedSince(items, null).length, 3);
+  const changed = changedSince(items, "2026-12-04T00:00:00Z");
+  assert.deepEqual(changed.map((i) => i.id), ["a", "b"]);
+  // u1 ve las dos, en orden de fecha; u2 no ve la que es solo para u1.
+  assert.equal(noticeLines(changed, "u1").lines.length, 2);
+  assert.match(noticeLines(changed, "u1").lines[0], /Prensa/);
+  const u2 = noticeLines(changed, "u2");
+  assert.equal(u2.lines.length, 1);
+  assert.match(u2.lines[0], /09:00 · Traslado/);
+});
