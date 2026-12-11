@@ -1,3 +1,4 @@
+import type { PostReactions } from "@/lib/tours/reactions";
 // Itinerario de gira, personas que viajan y muro interno.
 // Nada de este archivo lleva montos: es lo que ve quien viaja.
 
@@ -141,6 +142,7 @@ export interface WallPost {
   imageUrl: string | null;
   createdAt: string;
   canDelete: boolean;
+  reactions: PostReactions;
   comments: WallComment[];
 }
 

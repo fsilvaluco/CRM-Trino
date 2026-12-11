@@ -10,6 +10,18 @@ _Checkpoint anterior: v1.12 — 15 de septiembre de 2026 (forzar apertura de app
 
 ---
 
+## 👍 Giras: reacciones en el muro (11 dic 2026)
+
+**Qué:** cada publicación del muro de la gira tiene cinco reacciones: Me gusta, Me encanta, Me divierte, Me asombra y Me entristece. Una por persona y publicación: elegir otra reemplaza la anterior y tocar la propia la quita. Al pasar por encima se ve quiénes reaccionaron.
+
+**Cómo:** tabla `tour_post_reactions` (migración `121_tour_post_reactions` aplicada vía MCP, copia en `scripts/migrations/`), sin policies como el resto del muro. Ruta `PUT /api/mi-gira/[id]/muro/[postId]/reaccion`; el listado del muro devuelve el resumen por publicación (`src/lib/tours/reactions.ts`). Botones en `src/components/tour-crew/CrewReactions.tsx`, con iconos de Lucide.
+
+**Verificación:** prueba en el navegador con una cuenta temporal (reaccionar, cambiar, recargar, quitar, tipo inválido). No se probó con dos personas reaccionando a la vez sobre la misma publicación.
+
+**Pendiente:** no hay reacciones en los comentarios ni aviso a quien publicó.
+
+---
+
 ## 🔔 Giras: aviso de cambios del itinerario (9 dic 2026)
 
 Botón "Avisar cambios" en la pestaña Itinerario. Manda un correo y una

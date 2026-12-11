@@ -93,7 +93,7 @@ npm run mcp          # Iniciar servidor MCP (para Claude Desktop/Web)
 | `/api/giras/[id]/itinerario/consejos` | POST | Consejo del equipo para quienes viajan, con dia opcional (`[tipId]`: DELETE) |
 | `/api/mi-gira` | GET | Giras en las que viaja la persona conectada (vista del viajero, `/mi-gira`) |
 | `/api/mi-gira/[id]` | GET | Itinerario, shows con timing y setlist, informacion util y personas. Sin montos, venta ni auspicios |
-| `/api/mi-gira/[id]/muro` | GET, POST | Muro interno de la gira: publicaciones con foto y comentarios (`upload-url`, `[postId]`, `[postId]/comentarios`) |
+| `/api/mi-gira/[id]/muro` | GET, POST | Muro interno de la gira: publicaciones con foto y comentarios (`upload-url`, `[postId]`, `[postId]/comentarios`) y reacciones (`[postId]/reaccion`: PUT, una por persona entre cinco tipos) |
 | `/api/acceso-gira/codigo` | POST | Publica. Manda un codigo de ingreso de 6 digitos al correo, solo si esta invitado a una gira (la respuesta no lo revela) |
 | `/api/acceso-gira/verificar` | POST | Publica. Valida el codigo (10 min, 5 intentos, un solo uso) y devuelve el token con que el navegador abre la sesion |
 
@@ -115,7 +115,7 @@ El archivo en `public/crm-config.json` es la copia por defecto (template).
 - **Forms**: react-hook-form + zod
 - **Drag & drop**: @dnd-kit (NO react-beautiful-dnd)
 - **Estilos**: Tailwind CSS v4 (config via CSS, no tailwind.config.ts)
-- **Cuentas de gira**: quien solo viaja en una gira tiene cuenta SIN organizacion (solo fila en `tour_members`) y solo ve `/mi-gira`. Nunca agregarla a `organization_members` ni devolverle datos fuera de `/api/mi-gira/**`. Las tablas `tour_members`, `tour_itinerary_items`, `tour_info_items`, `tour_posts` y `tour_post_comments` no tienen policies: se leen con el service role despues de validar con `requireTourAccess` o `requireTourViewer`. Entran por `/acceso-gira` con un codigo que se manda a su correo (`src/lib/tours/login-code.ts`, tabla `tour_login_codes`); ese ingreso es solo para cuentas sin organizacion
+- **Cuentas de gira**: quien solo viaja en una gira tiene cuenta SIN organizacion (solo fila en `tour_members`) y solo ve `/mi-gira`. Nunca agregarla a `organization_members` ni devolverle datos fuera de `/api/mi-gira/**`. Las tablas `tour_members`, `tour_itinerary_items`, `tour_info_items`, `tour_posts`, `tour_post_comments` y `tour_post_reactions` no tienen policies: se leen con el service role despues de validar con `requireTourAccess` o `requireTourViewer`. Entran por `/acceso-gira` con un codigo que se manda a su correo (`src/lib/tours/login-code.ts`, tabla `tour_login_codes`); ese ingreso es solo para cuentas sin organizacion
 
 ## Modos de IA
 

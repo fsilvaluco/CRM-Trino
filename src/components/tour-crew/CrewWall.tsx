@@ -10,6 +10,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Input } from "@/components/ui/input";
 import { useConfirm } from "@/components/shared/ConfirmProvider";
 import { apiJson } from "@/components/tours/itinerary-labels";
+import { CrewReactions } from "@/components/tour-crew/CrewReactions";
 import { supabase } from "@/lib/supabase";
 import type { WallPost } from "@/types/tour-itinerary";
 
@@ -92,6 +93,7 @@ function PostCard({ tourId, post, onChanged }: { tourId: string; post: WallPost;
         <img src={post.imageUrl} alt={post.body ? "" : `Foto de ${post.authorName}`} loading="lazy" className="mt-2 max-h-[70vh] w-full bg-muted object-contain" />
       )}
       <div className="space-y-2 px-3 py-3">
+        <CrewReactions url={`${base}/reaccion`} reactions={post.reactions} onChanged={onChanged} />
         {post.comments.map((c) => (
           <div key={c.id} className="flex items-start gap-2 text-sm">
             <p className="min-w-0 flex-1 rounded-lg bg-muted px-2.5 py-1.5">

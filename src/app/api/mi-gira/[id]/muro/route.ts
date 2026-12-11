@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { namesByUserId, requireTourViewer } from "@/lib/tours/crew-access";
 import { TOUR_WALL_BUCKET, isWallImagePath } from "@/lib/tours/itinerary";
+import { summarizeReactions } from "@/lib/tours/reactions";
 import { dbErrorResponse } from "@/lib/api-errors";
 import type { WallPost } from "@/types/tour-itinerary";
 
@@ -9,7 +10,7 @@ type Ctx = { params: Promise<{ id: string }> };
 const PAGE_SIZE = 30;
 
 // GET /api/mi-gira/[id]/muro?before=<iso> -- publicaciones del muro, de la
-// mas nueva a la mas antigua, con sus comentarios. Las fotos viajan como
+// mas nueva a la mas antigua, con sus comentarios y reacciones. Las fotos viajan como
 // URL firmada de 1 hora (el bucket es privado).
 export async function GET(request: NextRequest, { params }: Ctx) {
   const { id } = await params;
@@ -28,10 +29,13 @@ export async function GET(request: NextRequest, { params }: Ctx) {
   const { data: comments } = postIds.length
     ? await admin.from("tour_post_comments").select("*").in("post_id", postIds).order("created_at")
     : { data: [] };
+  const { data: reactions } = postIds.length
+    ? await admin.from("tour_post_reactions").select("post_id, user_id, kind").in("post_id", postIds).order("created_at")
+    : { data: [] };
 
   const paths = (posts ?? []).map((p) => p.image_path as string | null).filter((p): p is string => Boolean(p));
   const [names, signed] = await Promise.all([
-    namesByUserId(admin, [...(posts ?? []).map((p) => p.author_id), ...(comments ?? []).map((c) => c.author_id)]),
+    namesByUserId(admin, [...(posts ?? []).map((p) => p.author_id), ...(comments ?? []).map((c) => c.author_id), ...(reactions ?? []).map((r) => r.user_id)]),
     paths.length ? admin.storage.from(TOUR_WALL_BUCKET).createSignedUrls(paths, 3600) : Promise.resolve({ data: [] }),
   ]);
   const urlByPath = new Map((signed.data ?? []).map((s) => [s.path as string, s.signedUrl as string]));
@@ -45,6 +49,7 @@ export async function GET(request: NextRequest, { params }: Ctx) {
     imageUrl: p.image_path ? urlByPath.get(p.image_path) ?? null : null,
     createdAt: p.created_at,
     canDelete: canEdit || p.author_id === userId,
+    reactions: summarizeReactions((reactions ?? []).filter((r) => r.post_id === p.id), userId, nameOf),
     comments: (comments ?? [])
       .filter((c) => c.post_id === p.id)
       .map((c) => ({
