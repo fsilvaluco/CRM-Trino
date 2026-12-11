@@ -569,6 +569,10 @@ export function buildSettlementExternalInviteEmailHtml(params: {
 
 // ─── Giras: invitacion y codigo de ingreso para quienes viajan ──────────────
 
+export function escapeHtml(value: string): string {
+  return escapeHtmlForEmail(value);
+}
+
 function escapeHtmlForEmail(value: string): string {
   return value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 }

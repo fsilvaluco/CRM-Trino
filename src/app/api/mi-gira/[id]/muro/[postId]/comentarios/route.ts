@@ -1,11 +1,13 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireTourViewer } from "@/lib/tours/crew-access";
 import { isUuid } from "@/lib/tours/itinerary";
+import { notifyMentions } from "@/lib/tours/mention-notify";
 import { dbErrorResponse } from "@/lib/api-errors";
 
 type Ctx = { params: Promise<{ id: string; postId: string }> };
 
-// POST { body } -- comentar una publicacion del muro.
+// POST { body } -- comentar una publicacion del muro. A quien se menciona
+// con "@Nombre" le llega un aviso.
 export async function POST(request: NextRequest, { params }: Ctx) {
   const { id, postId } = await params;
   const { viewer, error } = await requireTourViewer(id);
@@ -24,6 +26,7 @@ export async function POST(request: NextRequest, { params }: Ctx) {
     .from("tour_post_comments")
     .insert({ post_id: postId, author_id: viewer.userId, body: text });
   if (dbError) return dbErrorResponse("mi-gira/muro/comentarios:POST", dbError);
+  await notifyMentions({ admin: viewer.admin, tourId: id, tourName: viewer.tour.name, authorId: viewer.userId, authorName: viewer.userName, text, origin: request.nextUrl.origin });
   return NextResponse.json({ ok: true }, { status: 201 });
 }
 

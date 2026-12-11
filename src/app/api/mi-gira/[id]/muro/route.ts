@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { namesByUserId, requireTourViewer } from "@/lib/tours/crew-access";
 import { TOUR_WALL_BUCKET, isWallImagePath } from "@/lib/tours/itinerary";
+import { notifyMentions, wallPeople } from "@/lib/tours/mention-notify";
 import { summarizeReactions } from "@/lib/tours/reactions";
 import { dbErrorResponse } from "@/lib/api-errors";
 import type { WallPost } from "@/types/tour-itinerary";
@@ -34,7 +35,8 @@ export async function GET(request: NextRequest, { params }: Ctx) {
     : { data: [] };
 
   const paths = (posts ?? []).map((p) => p.image_path as string | null).filter((p): p is string => Boolean(p));
-  const [names, signed] = await Promise.all([
+  const [people, names, signed] = await Promise.all([
+    before ? Promise.resolve([]) : wallPeople(admin, id),
     namesByUserId(admin, [...(posts ?? []).map((p) => p.author_id), ...(comments ?? []).map((c) => c.author_id), ...(reactions ?? []).map((r) => r.user_id)]),
     paths.length ? admin.storage.from(TOUR_WALL_BUCKET).createSignedUrls(paths, 3600) : Promise.resolve({ data: [] }),
   ]);
@@ -61,10 +63,12 @@ export async function GET(request: NextRequest, { params }: Ctx) {
         canDelete: canEdit || c.author_id === userId,
       })),
   }));
-  return NextResponse.json({ posts: payload, hasMore: (posts ?? []).length === PAGE_SIZE });
+  // `people` son quienes van en la gira: a ellos se les puede mencionar con "@".
+  return NextResponse.json({ posts: payload, hasMore: (posts ?? []).length === PAGE_SIZE, people, viewerId: userId });
 }
 
-// POST { body?, imagePath? } -- nueva publicacion. La foto ya se subio con
+// POST { body?, imagePath? } -- nueva publicacion. A quien se menciona con
+// "@Nombre" le llega un aviso. La foto ya se subio con
 // la URL firmada de /muro/upload-url; aca solo se valida que la ruta sea de
 // esta gira.
 export async function POST(request: NextRequest, { params }: Ctx) {
@@ -85,5 +89,8 @@ export async function POST(request: NextRequest, { params }: Ctx) {
     .from("tour_posts")
     .insert({ tour_id: id, author_id: viewer.userId, body: text || null, image_path: imagePath });
   if (dbError) return dbErrorResponse("mi-gira/muro:POST", dbError);
+  if (text) {
+    await notifyMentions({ admin: viewer.admin, tourId: id, tourName: viewer.tour.name, authorId: viewer.userId, authorName: viewer.userName, text, origin: request.nextUrl.origin });
+  }
   return NextResponse.json({ ok: true }, { status: 201 });
 }

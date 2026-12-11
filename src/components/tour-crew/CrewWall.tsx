@@ -6,12 +6,12 @@ import { es } from "date-fns/locale";
 import { ImagePlus, Send, Trash2, X } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
-import { Textarea } from "@/components/ui/textarea";
-import { Input } from "@/components/ui/input";
 import { useConfirm } from "@/components/shared/ConfirmProvider";
 import { apiJson } from "@/components/tours/itinerary-labels";
+import { MentionField, MentionText } from "@/components/tour-crew/MentionField";
 import { CrewReactions } from "@/components/tour-crew/CrewReactions";
 import { supabase } from "@/lib/supabase";
+import type { WallPerson } from "@/lib/tours/mentions";
 import type { WallPost } from "@/types/tour-itinerary";
 
 const WALL_BUCKET = "tour-wall";
@@ -42,7 +42,16 @@ function Avatar({ name }: { name: string }) {
   );
 }
 
-function PostCard({ tourId, post, onChanged }: { tourId: string; post: WallPost; onChanged: () => void }) {
+interface CardProps {
+  tourId: string;
+  post: WallPost;
+  /** Todos los de la gira (para resaltar) y a quienes puede mencionar quien escribe. */
+  people: WallPerson[];
+  mentionable: WallPerson[];
+  onChanged: () => void;
+}
+
+function PostCard({ tourId, post, people, mentionable, onChanged }: CardProps) {
   const confirm = useConfirm();
   const [comment, setComment] = useState("");
   const [sending, setSending] = useState(false);
@@ -87,7 +96,7 @@ function PostCard({ tourId, post, onChanged }: { tourId: string; post: WallPost;
           </Button>
         )}
       </header>
-      {post.body && <p className="whitespace-pre-line px-3 pt-2 text-sm">{post.body}</p>}
+      {post.body && <p className="whitespace-pre-line px-3 pt-2 text-sm"><MentionText text={post.body} people={people} /></p>}
       {post.imageUrl && (
         // eslint-disable-next-line @next/next/no-img-element -- URL firmada de un bucket privado: no pasa por el optimizador de Next
         <img src={post.imageUrl} alt={post.body ? "" : `Foto de ${post.authorName}`} loading="lazy" className="mt-2 max-h-[70vh] w-full bg-muted object-contain" />
@@ -97,7 +106,7 @@ function PostCard({ tourId, post, onChanged }: { tourId: string; post: WallPost;
         {post.comments.map((c) => (
           <div key={c.id} className="flex items-start gap-2 text-sm">
             <p className="min-w-0 flex-1 rounded-lg bg-muted px-2.5 py-1.5">
-              <span className="font-medium">{c.authorName}</span> <span className="whitespace-pre-line">{c.body}</span>
+              <span className="font-medium">{c.authorName}</span> <span className="whitespace-pre-line"><MentionText text={c.body} people={people} /></span>
               <span className="block text-[11px] text-muted-foreground">{ago(c.createdAt)}</span>
             </p>
             {c.canDelete && (
@@ -114,7 +123,7 @@ function PostCard({ tourId, post, onChanged }: { tourId: string; post: WallPost;
           </div>
         ))}
         <form onSubmit={sendComment} className="flex gap-2">
-          <Input value={comment} onChange={(e) => setComment(e.target.value)} placeholder="Escribe un comentario" aria-label="Comentario" maxLength={1000} />
+          <MentionField value={comment} onChange={setComment} people={mentionable} placeholder="Comenta; usa @ para mencionar" label="Comentario" maxLength={1000} />
           <Button type="submit" size="icon" variant="outline" disabled={!comment.trim() || sending} aria-label="Enviar comentario" className="cursor-pointer">
             <Send className="h-4 w-4" />
           </Button>
@@ -128,6 +137,8 @@ function PostCard({ tourId, post, onChanged }: { tourId: string; post: WallPost;
 export function CrewWall({ tourId }: { tourId: string }) {
   const [posts, setPosts] = useState<WallPost[] | null>(null);
   const [hasMore, setHasMore] = useState(false);
+  const [people, setPeople] = useState<WallPerson[]>([]);
+  const [viewerId, setViewerId] = useState<string | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [text, setText] = useState("");
   const [file, setFile] = useState<File | null>(null);
@@ -142,6 +153,8 @@ export function CrewWall({ tourId }: { tourId: string }) {
         if (!r.ok) throw new Error(d.error ?? "No se pudo cargar el muro");
         setPosts(d.posts as WallPost[]);
         setHasMore(Boolean(d.hasMore));
+        setPeople((d.people as WallPerson[]) ?? []);
+        setViewerId(d.viewerId ?? null);
         setLoadError(null);
       })
       .catch((e: Error) => setLoadError(e.message));
@@ -198,10 +211,12 @@ export function CrewWall({ tourId }: { tourId: string }) {
     }
   }
 
+  const mentionable = people.filter((p) => p.id !== viewerId);
+
   return (
     <div className="space-y-4">
       <form onSubmit={publish} className="space-y-2 rounded-xl border bg-card p-3">
-        <Textarea value={text} onChange={(e) => setText(e.target.value)} placeholder="Comparte algo con la gira" aria-label="Nueva publicación" maxLength={2000} />
+        <MentionField multiline value={text} onChange={setText} people={mentionable} placeholder="Comparte algo con la gira; usa @ para mencionar a alguien" label="Nueva publicación" maxLength={2000} />
         {preview && (
           <div className="relative inline-block">
             {/* eslint-disable-next-line @next/next/no-img-element -- vista previa local (blob:) */}
@@ -235,7 +250,7 @@ export function CrewWall({ tourId }: { tourId: string }) {
       {loadError && <p className="text-sm text-destructive">{loadError}</p>}
       {posts === null && !loadError && <p className="text-sm text-muted-foreground">Cargando el muro…</p>}
       {posts?.length === 0 && <p className="rounded-xl border border-dashed p-6 text-center text-sm text-muted-foreground">El muro está vacío. Sube la primera foto de la gira.</p>}
-      {posts?.map((p) => <PostCard key={p.id} tourId={tourId} post={p} onChanged={load} />)}
+      {posts?.map((p) => <PostCard key={p.id} tourId={tourId} post={p} people={people} mentionable={mentionable} onChanged={load} />)}
       {hasMore && (
         <Button variant="outline" onClick={loadMore} className="w-full cursor-pointer">Ver publicaciones anteriores</Button>
       )}

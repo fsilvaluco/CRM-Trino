@@ -14,11 +14,15 @@ import type { CrewTourView } from "@/types/tour-itinerary";
 
 const REFRESH_MS = 5 * 60_000;
 
+// El aviso de una mencion enlaza con ?vista=muro para abrir directo el muro.
+const wantsWall = () => typeof window !== "undefined" && new URLSearchParams(window.location.search).get("vista") === "muro";
+
 // /mi-gira/[id] -- lo que ve quien viaja: itinerario, muro e informacion util.
 export default function MiGiraDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params);
   const [data, setData] = useState<CrewTourView | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [openOnWall] = useState(wantsWall);
   // La marca "Actualizado" compara contra la visita ANTERIOR a abrir la
   // pagina: los refrescos automaticos no deben borrarla.
   const firstSeen = useRef<{ value: string | null } | null>(null);
@@ -63,7 +67,7 @@ export default function MiGiraDetailPage({ params }: { params: Promise<{ id: str
         </Link>
       )}
       {data.me.isMember && <CrewPushToggle />}
-      <Tabs defaultValue="itinerario">
+      <Tabs defaultValue={openOnWall && data.canUseWall ? "muro" : "itinerario"}>
         <TabsList className="w-full">
           <TabsTrigger value="itinerario" className="flex-1">Itinerario</TabsTrigger>
           {data.canUseWall && <TabsTrigger value="muro" className="flex-1">Muro</TabsTrigger>}

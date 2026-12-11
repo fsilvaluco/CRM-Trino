@@ -93,7 +93,7 @@ npm run mcp          # Iniciar servidor MCP (para Claude Desktop/Web)
 | `/api/giras/[id]/itinerario/consejos` | POST | Consejo del equipo para quienes viajan, con dia opcional (`[tipId]`: DELETE) |
 | `/api/mi-gira` | GET | Giras en las que viaja la persona conectada (vista del viajero, `/mi-gira`) |
 | `/api/mi-gira/[id]` | GET | Itinerario, shows con timing y setlist, informacion util y personas. Sin montos, venta ni auspicios |
-| `/api/mi-gira/[id]/muro` | GET, POST | Muro interno de la gira: publicaciones con foto y comentarios (`upload-url`, `[postId]`, `[postId]/comentarios`) y reacciones (`[postId]/reaccion`: PUT, una por persona entre cinco tipos) |
+| `/api/mi-gira/[id]/muro` | GET, POST | Muro interno de la gira: publicaciones con foto y comentarios (`upload-url`, `[postId]`, `[postId]/comentarios`) y reacciones (`[postId]/reaccion`: PUT, una por persona entre cinco tipos). Mencionar con `@Nombre` avisa por correo y al telefono |
 | `/api/acceso-gira/codigo` | POST | Publica. Manda un codigo de ingreso de 6 digitos al correo, solo si esta invitado a una gira (la respuesta no lo revela) |
 | `/api/acceso-gira/verificar` | POST | Publica. Valida el codigo (10 min, 5 intentos, un solo uso) y devuelve el token con que el navegador abre la sesion |
 

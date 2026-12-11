@@ -10,7 +10,7 @@ _Checkpoint anterior: v1.12 — 15 de septiembre de 2026 (forzar apertura de app
 
 ---
 
-## 👍 Giras: reacciones en el muro (11 dic 2026)
+## 👍 Giras: reacciones y menciones en el muro (11 dic 2026)
 
 **Qué:** cada publicación del muro de la gira tiene cinco reacciones: Me gusta, Me encanta, Me divierte, Me asombra y Me entristece. Una por persona y publicación: elegir otra reemplaza la anterior y tocar la propia la quita. Al pasar por encima se ve quiénes reaccionaron.
 
@@ -18,7 +18,11 @@ _Checkpoint anterior: v1.12 — 15 de septiembre de 2026 (forzar apertura de app
 
 **Verificación:** prueba en el navegador con una cuenta temporal (reaccionar, cambiar, recargar, quitar, tipo inválido). No se probó con dos personas reaccionando a la vez sobre la misma publicación.
 
-**Pendiente:** no hay reacciones en los comentarios ni aviso a quien publicó.
+**Menciones:** en publicaciones y comentarios, al escribir "@" se ofrece a quienes van en la gira; el nombre queda resaltado. A la persona mencionada le llega una notificación al teléfono (si la activó) y un correo con el texto y un botón que abre el muro (`/mi-gira/[id]?vista=muro`). Las menciones no se guardan aparte: el servidor las lee del texto comparándolo con los nombres de `tour_members` (`src/lib/tours/mentions.ts`, `mention-notify.ts`), así no se puede avisar a alguien de fuera. La notificación al teléfono no lleva el texto, porque se ve con la pantalla bloqueada. Solo se puede mencionar a quienes están sumados a la gira.
+
+**Verificación de menciones:** prueba en el navegador con dos cuentas temporales y el correo interceptado (elegir de la lista, resaltado, correo en publicación y en comentario, un "@" desconocido no avisa). La notificación al teléfono no se probó en un dispositivo real.
+
+**Pendiente:** no hay reacciones en los comentarios ni aviso a quien publicó. Editar un nombre en el perfil deja sin resaltar las menciones antiguas.
 
 ---
 
