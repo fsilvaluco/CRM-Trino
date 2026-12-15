@@ -8,6 +8,8 @@ import { buildSettlementDocument, settlementDocumentHash, SETTLEMENT_DOCUMENT_CO
 import { getSettlementApproval } from "@/lib/settlement-signatures";
 import { isSettlementCurrency } from "@/lib/settlement-money";
 
+const SETTLEMENT_TYPES = ["regalias", "merch", "otro"];
+
 // GET /api/settlements/[id] -- detalle de una liquidación para su pantalla
 // de firma: el documento tal cual se firma, el recuadro de Aprobación
 // (equipo + contraparte externa) y lo que necesita el formulario de firma
@@ -183,6 +185,14 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
   const body = await request.json().catch(() => ({}));
   const updates: Record<string, unknown> = {};
 
+  // El tipo también se edita: antes el formulario lo mandaba y acá se
+  // descartaba en silencio, así que el cambio "se guardaba" sin guardarse.
+  if (body.type !== undefined) {
+    if (!SETTLEMENT_TYPES.includes(body.type)) {
+      return NextResponse.json({ error: `type debe ser uno de: ${SETTLEMENT_TYPES.join(", ")}` }, { status: 400 });
+    }
+    updates.type = body.type;
+  }
   if (body.periodMonth !== undefined) updates.period_month = body.periodMonth ?? null;
   if (body.periodYear !== undefined) updates.period_year = body.periodYear ?? null;
   if (body.payerName !== undefined) updates.payer_name = String(body.payerName).trim();
