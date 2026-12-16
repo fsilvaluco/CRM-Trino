@@ -75,5 +75,27 @@ const ALLOW_ALL: RateLimitResult = { success: true, limit: 0, remaining: 0, rese
 export async function checkRateLimit(identifier: string, tier: RateLimitTier): Promise<RateLimitResult> {
   const limiter = limiters[tier];
   if (!limiter) return ALLOW_ALL;
-  return limiter.limit(identifier);
+  try {
+    return await limiter.limit(identifier);
+  } catch (err) {
+    // Si Upstash falla (cuota agotada, base pausada, credencial vencida, caida
+    // de red) se deja pasar la solicitud. El limite es una proteccion extra:
+    // que falle no puede botar todo /api/* con un 500 desde el middleware.
+    logLimiterFailure(err);
+    return ALLOW_ALL;
+  }
+}
+
+// Un aviso por minuto como maximo: con Upstash caido fallan todas las
+// solicitudes y el log quedaria ilegible.
+let lastFailureLogAt = 0;
+
+function logLimiterFailure(err: unknown) {
+  const now = Date.now();
+  if (now - lastFailureLogAt < 60_000) return;
+  lastFailureLogAt = now;
+  console.error(
+    "[rate-limit] Upstash no responde -- limite de solicitudes desactivado mientras dure:",
+    err instanceof Error ? err.message : err
+  );
 }
