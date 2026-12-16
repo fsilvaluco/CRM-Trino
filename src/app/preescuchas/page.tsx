@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { EmptyState } from "@/components/shared/EmptyState";
+import { LoadErrorState, readLoadError } from "@/components/shared/LoadErrorState";
 import { PreescuchaFormDialog } from "@/components/preescuchas/PreescuchaFormDialog";
 import { useConfirm } from "@/components/shared/ConfirmProvider";
 import { useProject } from "@/lib/project-context";
@@ -22,11 +23,15 @@ function expiryLabel(item: PreescuchaItem): string {
   return days === 1 ? "Queda 1 día" : `Quedan ${days} días`;
 }
 
+const LOAD_ERROR_FALLBACK =
+  "No se pudieron cargar las preescuchas. Tus datos no se borraron: revisa tu conexión e inténtalo de nuevo.";
+
 export default function PreescuchasPage() {
   const { activeProject } = useProject();
   const confirm = useConfirm();
   const [items, setItems] = useState<PreescuchaItem[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
   // undefined = formulario cerrado · null = crear · item = editar
   const [formTarget, setFormTarget] = useState<PreescuchaItem | null | undefined>(undefined);
   const [deletingId, setDeletingId] = useState<string | null>(null);
@@ -38,10 +43,18 @@ export default function PreescuchasPage() {
       return;
     }
     setLoading(true);
+    setLoadError(null);
     fetch(`/api/preescuchas?projectId=${activeProject.id}`)
-      .then((r) => r.json())
+      .then(async (r) => {
+        if (!r.ok) throw new Error(await readLoadError(r, LOAD_ERROR_FALLBACK));
+        return r.json();
+      })
       .then((d) => setItems(Array.isArray(d) ? d : []))
-      .catch(() => setItems([]))
+      .catch((err: unknown) => {
+        setItems([]);
+        // Un fallo de red llega como TypeError con un mensaje tecnico en ingles.
+        setLoadError(err instanceof Error && !(err instanceof TypeError) && err.message ? err.message : LOAD_ERROR_FALLBACK);
+      })
       .finally(() => setLoading(false));
   }, [activeProject?.id]);
 
@@ -126,6 +139,8 @@ export default function PreescuchasPage() {
             <div key={i} className="h-64 bg-muted rounded-lg animate-pulse" />
           ))}
         </div>
+      ) : loadError ? (
+        <LoadErrorState message={loadError} onRetry={load} />
       ) : items.length === 0 ? (
         <EmptyState
           icon={Headphones}

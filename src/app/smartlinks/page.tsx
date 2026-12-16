@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { EmptyState } from "@/components/shared/EmptyState";
+import { LoadErrorState, readLoadError } from "@/components/shared/LoadErrorState";
 import { SmartlinkFormDialog, type SmartlinkItem } from "@/components/smartlinks/SmartlinkFormDialog";
 import { SmartlinkStatsSheet } from "@/components/smartlinks/SmartlinkStatsSheet";
 import { PlatformIcon } from "@/components/smartlinks/PlatformIcon";
@@ -13,11 +14,15 @@ import { toast } from "sonner";
 import { Link2, Plus, Pencil, Trash2, Copy, BarChart2, Music2 } from "lucide-react";
 import { useConfirm } from "@/components/shared/ConfirmProvider";
 
+const LOAD_ERROR_FALLBACK =
+  "No se pudieron cargar los smartlinks. Tus datos no se borraron: revisa tu conexión e inténtalo de nuevo.";
+
 export default function SmartlinksPage() {
   const confirm = useConfirm();
   const { activeProject } = useProject();
   const [items, setItems] = useState<SmartlinkItem[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [formOpen, setFormOpen] = useState(false);
   const [editing, setEditing] = useState<SmartlinkItem | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
@@ -30,10 +35,18 @@ export default function SmartlinksPage() {
       return;
     }
     setLoading(true);
+    setLoadError(null);
     fetch(`/api/smartlinks?projectId=${activeProject.id}`)
-      .then((r) => r.json())
+      .then(async (r) => {
+        if (!r.ok) throw new Error(await readLoadError(r, LOAD_ERROR_FALLBACK));
+        return r.json();
+      })
       .then((d) => setItems(Array.isArray(d) ? d : []))
-      .catch(() => setItems([]))
+      .catch((err: unknown) => {
+        setItems([]);
+        // Un fallo de red llega como TypeError con un mensaje tecnico en ingles.
+        setLoadError(err instanceof Error && !(err instanceof TypeError) && err.message ? err.message : LOAD_ERROR_FALLBACK);
+      })
       .finally(() => setLoading(false));
   }, [activeProject?.id]);
 
@@ -103,6 +116,8 @@ export default function SmartlinksPage() {
             <div key={i} className="h-64 bg-muted rounded-lg animate-pulse" />
           ))}
         </div>
+      ) : loadError ? (
+        <LoadErrorState message={loadError} onRetry={load} />
       ) : items.length === 0 ? (
         <EmptyState
           icon={Link2}

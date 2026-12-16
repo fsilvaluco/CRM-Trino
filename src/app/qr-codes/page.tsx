@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { EmptyState } from "@/components/shared/EmptyState";
+import { LoadErrorState, readLoadError } from "@/components/shared/LoadErrorState";
 import { QrFormDialog, type QrCodeItem } from "@/components/qr/QrFormDialog";
 import { QrImage, generateQrDataUrl } from "@/components/qr/QrImage";
 import { QrScanDetailSheet } from "@/components/qr/QrScanDetailSheet";
@@ -15,11 +16,15 @@ import { formatDistanceToNow } from "date-fns";
 import { es } from "date-fns/locale";
 import { useConfirm } from "@/components/shared/ConfirmProvider";
 
+const LOAD_ERROR_FALLBACK =
+  "No se pudieron cargar los códigos QR. Tus datos no se borraron: revisa tu conexión e inténtalo de nuevo.";
+
 export default function QrCodesPage() {
   const confirm = useConfirm();
   const { activeProject } = useProject();
   const [items, setItems] = useState<QrCodeItem[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [formOpen, setFormOpen] = useState(false);
   const [editing, setEditing] = useState<QrCodeItem | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
@@ -32,10 +37,18 @@ export default function QrCodesPage() {
       return;
     }
     setLoading(true);
+    setLoadError(null);
     fetch(`/api/qr?projectId=${activeProject.id}`)
-      .then((r) => r.json())
+      .then(async (r) => {
+        if (!r.ok) throw new Error(await readLoadError(r, LOAD_ERROR_FALLBACK));
+        return r.json();
+      })
       .then((d) => setItems(Array.isArray(d) ? d : []))
-      .catch(() => setItems([]))
+      .catch((err: unknown) => {
+        setItems([]);
+        // Un fallo de red llega como TypeError con un mensaje tecnico en ingles.
+        setLoadError(err instanceof Error && !(err instanceof TypeError) && err.message ? err.message : LOAD_ERROR_FALLBACK);
+      })
       .finally(() => setLoading(false));
   }, [activeProject?.id]);
 
@@ -117,6 +130,8 @@ export default function QrCodesPage() {
             <div key={i} className="h-52 bg-muted rounded-lg animate-pulse" />
           ))}
         </div>
+      ) : loadError ? (
+        <LoadErrorState message={loadError} onRetry={load} />
       ) : items.length === 0 ? (
         <EmptyState
           icon={QrCode}
