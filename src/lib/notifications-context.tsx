@@ -34,8 +34,20 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- primer poll al montar; el patron es intencional
     refresh();
-    const interval = setInterval(refresh, POLL_INTERVAL_MS);
-    return () => clearInterval(interval);
+    // Solo se consulta con la pestana a la vista. Una pestana olvidada en
+    // segundo plano hacia 2.880 llamadas al dia sin que nadie mirara los
+    // puntos rojos; al volver a ella se consulta de inmediato.
+    const interval = setInterval(() => {
+      if (document.visibilityState === "visible") refresh();
+    }, POLL_INTERVAL_MS);
+    const onVisible = () => {
+      if (document.visibilityState === "visible") refresh();
+    };
+    document.addEventListener("visibilitychange", onVisible);
+    return () => {
+      clearInterval(interval);
+      document.removeEventListener("visibilitychange", onVisible);
+    };
   }, [refresh]);
 
   // Marca un modulo como visto: limpia el punto rojo localmente al instante

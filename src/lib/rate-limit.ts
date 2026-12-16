@@ -22,7 +22,13 @@ if (!redis && process.env.NODE_ENV === "production") {
   );
 }
 
-// Cuatro limites, todos en ventanas deslizantes de 60 s:
+// Cuatro limites, todos en ventanas fijas de 60 s. Se usa ventana fija y sin
+// estadisticas porque Upstash cobra por comando y cada solicitud a /api/* pasa
+// por aca: ventana deslizante + estadisticas son 5 comandos por consulta,
+// ventana fija sin estadisticas son 2. Con el plan gratis (500.000 comandos al
+// mes) la diferencia es agotar la cuota a mitad de mes o no. El costo: justo en
+// el cambio de minuto alguien puede hacer hasta el doble del limite en pocos
+// segundos, lo que es aceptable para un tope contra abuso.
 //
 // - strict:    endpoints publicos/anonimos (webhook de leads, login,
 //              reset-password). Por IP; son el vector de abuso mas directo.
@@ -48,8 +54,10 @@ function buildLimiter(tier: RateLimitTier): Ratelimit | null {
   if (!redis) return null;
   return new Ratelimit({
     redis,
-    limiter: Ratelimit.slidingWindow(LIMITS[tier], "60 s"),
-    analytics: true,
+    limiter: Ratelimit.fixedWindow(LIMITS[tier], "60 s"),
+    // Sin estadisticas: cada consulta sumaba un comando extra solo para
+    // alimentar el panel "Rate Limit Analytics" de la consola de Upstash.
+    analytics: false,
     // "default" se conserva como prefijo del limite anonimo para no
     // reiniciar los contadores que ya existen en Redis.
     prefix: `ratelimit:${tier === "anonymous" ? "default" : tier}`,
@@ -75,5 +83,27 @@ const ALLOW_ALL: RateLimitResult = { success: true, limit: 0, remaining: 0, rese
 export async function checkRateLimit(identifier: string, tier: RateLimitTier): Promise<RateLimitResult> {
   const limiter = limiters[tier];
   if (!limiter) return ALLOW_ALL;
-  return limiter.limit(identifier);
+  try {
+    return await limiter.limit(identifier);
+  } catch (err) {
+    // Si Upstash falla (cuota agotada, base pausada, credencial vencida, caida
+    // de red) se deja pasar la solicitud. El limite es una proteccion extra:
+    // que falle no puede botar todo /api/* con un 500 desde el middleware.
+    logLimiterFailure(err);
+    return ALLOW_ALL;
+  }
+}
+
+// Un aviso por minuto como maximo: con Upstash caido fallan todas las
+// solicitudes y el log quedaria ilegible.
+let lastFailureLogAt = 0;
+
+function logLimiterFailure(err: unknown) {
+  const now = Date.now();
+  if (now - lastFailureLogAt < 60_000) return;
+  lastFailureLogAt = now;
+  console.error(
+    "[rate-limit] Upstash no responde -- limite de solicitudes desactivado mientras dure:",
+    err instanceof Error ? err.message : err
+  );
 }
