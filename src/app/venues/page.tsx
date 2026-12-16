@@ -6,6 +6,7 @@ import { Input } from "@/components/ui/input";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { EmptyState } from "@/components/shared/EmptyState";
+import { LoadErrorState, readLoadError } from "@/components/shared/LoadErrorState";
 import { VenueFormDialog } from "@/components/venues/VenueFormDialog";
 import { useProject } from "@/lib/project-context";
 import { toast } from "sonner";
@@ -13,11 +14,15 @@ import { MapPin, Plus, Pencil, Trash2, Search, Users2, Building2 } from "lucide-
 import type { VenueWithDetails } from "@/types/venues";
 import { useConfirm } from "@/components/shared/ConfirmProvider";
 
+const LOAD_ERROR_FALLBACK =
+  "No se pudieron cargar los venues. Tus datos no se borraron: revisa tu conexión e inténtalo de nuevo.";
+
 export default function VenuesPage() {
   const confirm = useConfirm();
   const { activeProject } = useProject();
   const [venues, setVenues] = useState<VenueWithDetails[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [search, setSearch] = useState("");
   const [formOpen, setFormOpen] = useState(false);
   const [editingVenue, setEditingVenue] = useState<VenueWithDetails | null>(null);
@@ -37,10 +42,18 @@ export default function VenuesPage() {
     setLoading(true);
     const params = new URLSearchParams({ onlyUsed: "true", projectId: activeProject.id });
     if (search) params.set("search", search);
+    setLoadError(null);
     fetch(`/api/venues?${params.toString()}`)
-      .then((r) => r.json())
+      .then(async (r) => {
+        if (!r.ok) throw new Error(await readLoadError(r, LOAD_ERROR_FALLBACK));
+        return r.json();
+      })
       .then((d) => setVenues(Array.isArray(d) ? d : []))
-      .catch(() => setVenues([]))
+      .catch((err: unknown) => {
+        setVenues([]);
+        // Un fallo de red llega como TypeError con un mensaje tecnico en ingles.
+        setLoadError(err instanceof Error && !(err instanceof TypeError) && err.message ? err.message : LOAD_ERROR_FALLBACK);
+      })
       .finally(() => setLoading(false));
   }, [search, activeProject?.id]);
 
@@ -117,6 +130,8 @@ export default function VenuesPage() {
         <div className="space-y-3">
           {[1, 2, 3].map((i) => <div key={i} className="h-20 bg-muted rounded-lg animate-pulse" />)}
         </div>
+      ) : loadError ? (
+        <LoadErrorState message={loadError} onRetry={load} />
       ) : venues.length === 0 ? (
         <EmptyState
           icon={MapPin}

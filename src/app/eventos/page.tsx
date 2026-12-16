@@ -7,6 +7,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { EmptyState } from "@/components/shared/EmptyState";
+import { LoadErrorState, readLoadError } from "@/components/shared/LoadErrorState";
 import { EventFormDialog } from "@/components/events/EventFormDialog";
 import { useProject } from "@/lib/project-context";
 import { toast } from "sonner";
@@ -60,6 +61,9 @@ function needsConfirmation(show: LiveShow): boolean {
   return eventDate < today;
 }
 
+const LOAD_ERROR_FALLBACK =
+  "No se pudieron cargar los eventos. Tus datos no se borraron: revisa tu conexión e inténtalo de nuevo.";
+
 export default function EventosPage() {
   const confirm = useConfirm();
   const { activeProject, isAllProjects, projects, canDeleteModuleInActiveProject } = useProject();
@@ -67,6 +71,7 @@ export default function EventosPage() {
   const canDeleteEvents = canDeleteModuleInActiveProject("eventos");
   const [shows, setShows] = useState<LiveShow[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [formOpen, setFormOpen] = useState(false);
   const [editingShow, setEditingShow] = useState<LiveShow | null>(null);
   const [filterStatus, setFilterStatus] = useState<"all" | ShowStatus>("all");
@@ -80,10 +85,18 @@ export default function EventosPage() {
   const loadShows = useCallback(() => {
     setLoading(true);
     const params = !isAllProjects && targetProjectId ? `?projectId=${targetProjectId}` : "";
+    setLoadError(null);
     fetch(`/api/eventos${params}`)
-      .then((r) => r.json())
+      .then(async (r) => {
+        if (!r.ok) throw new Error(await readLoadError(r, LOAD_ERROR_FALLBACK));
+        return r.json();
+      })
       .then((d) => setShows(Array.isArray(d) ? d : []))
-      .catch(() => setShows([]))
+      .catch((err: unknown) => {
+        setShows([]);
+        // Un fallo de red llega como TypeError con un mensaje tecnico en ingles.
+        setLoadError(err instanceof Error && !(err instanceof TypeError) && err.message ? err.message : LOAD_ERROR_FALLBACK);
+      })
       .finally(() => setLoading(false));
   }, [targetProjectId, isAllProjects]);
 
@@ -292,6 +305,8 @@ export default function EventosPage() {
         <div className="space-y-3">
           {[1, 2, 3].map((i) => <div key={i} className="h-24 bg-muted rounded-lg animate-pulse" />)}
         </div>
+      ) : loadError ? (
+        <LoadErrorState message={loadError} onRetry={loadShows} />
       ) : filteredShows.length === 0 ? (
         <EmptyState
           icon={Mic2}

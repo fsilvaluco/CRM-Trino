@@ -10,17 +10,22 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { EmptyState } from "@/components/shared/EmptyState";
+import { LoadErrorState, readLoadError } from "@/components/shared/LoadErrorState";
 import { useProject } from "@/lib/project-context";
 import { shortDate } from "@/components/tours/labels";
 import type { TourListItem } from "@/types/tours";
 
 // Lista de giras del proyecto activo. Cada gira junta fechas, venta vs meta,
 // auspicios/canjes, presupuesto y alertas (ver /giras/[id]).
+const LOAD_ERROR_FALLBACK =
+  "No se pudieron cargar las giras. Tus datos no se borraron: revisa tu conexión e inténtalo de nuevo.";
+
 export default function GirasPage() {
   const { activeProject } = useProject();
   const projectId = activeProject?.id ?? null;
   const [tours, setTours] = useState<TourListItem[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
   const [form, setForm] = useState({ name: "", startDate: "", endDate: "" });
   const [saving, setSaving] = useState(false);
@@ -28,10 +33,18 @@ export default function GirasPage() {
   const load = useCallback(() => {
     setLoading(true);
     const qs = projectId ? `?projectId=${encodeURIComponent(projectId)}` : "";
+    setLoadError(null);
     fetch(`/api/giras${qs}`)
-      .then((r) => r.json())
+      .then(async (r) => {
+        if (!r.ok) throw new Error(await readLoadError(r, LOAD_ERROR_FALLBACK));
+        return r.json();
+      })
       .then((d) => setTours(Array.isArray(d) ? d : []))
-      .catch(() => setTours([]))
+      .catch((err: unknown) => {
+        setTours([]);
+        // Un fallo de red llega como TypeError con un mensaje tecnico en ingles.
+        setLoadError(err instanceof Error && !(err instanceof TypeError) && err.message ? err.message : LOAD_ERROR_FALLBACK);
+      })
       .finally(() => setLoading(false));
   }, [projectId]);
 
@@ -71,6 +84,8 @@ export default function GirasPage() {
 
       {loading ? (
         <p className="text-sm text-muted-foreground">Cargando…</p>
+      ) : loadError ? (
+        <LoadErrorState message={loadError} onRetry={load} />
       ) : tours.length === 0 ? (
         <EmptyState
           icon={Route}
